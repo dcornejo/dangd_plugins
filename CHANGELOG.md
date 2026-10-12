@@ -9,6 +9,12 @@ All notable changes to the external dangd plugin collection are recorded here.
 
 ### Changed
 
+- Added direct, bounded loopback NTPv4 readiness without subprocesses, DNS or
+  clock mutation. Correlate replies and fail closed on malformed/oversized,
+  kiss-of-death or mismatched packets; distinguish responding from synchronized.
+  All 50 local groups and five new fake-responder tests on each Linux/FreeBSD
+  host pass. Production ntpd/chronyd service integration remains closed.
+
 - Added shared descriptor-based ELF startup with atomic Linux clone3 pidfds
   and FreeBSD pdfork procdescs, bounded exec acknowledgement and retained
   failure handles. No dangd SIGCHLD default is assumed. Clear environment,

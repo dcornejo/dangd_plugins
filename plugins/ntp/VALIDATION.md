@@ -127,6 +127,20 @@ daemon adoption or transaction/ABI integration. Execution alone is not an
 acknowledged active TimeService. No host time service, clock, network, VM or
 storage configuration was changed by this checkpoint.
 
+## 2026-10-12: local NTP readiness protocol
+
+All 50 local CTest groups pass. The five new fake-responder tests also pass
+on Linux VM 6101 and FreeBSD VM 6201, compiled with the project warning flags
+from the copied sources in the existing `/tmp/dang-ntp-validation-*` scratch
+directories. IPv4 and IPv6 loopback exchanges succeed, unsynchronized replies
+remain distinct from transport readiness, and nine malformed-response variants
+fail closed. Silent endpoints respect the deadline; remote/named endpoints,
+invalid ports, deadlines and null results are refused before network I/O.
+
+This is protocol-helper evidence, not live ntpd/chronyd activation or NMDA
+readback evidence. Production service/ABI integration and process/configuration
+ownership checks remain necessary; no real daemon or clock was changed.
+
 ## Infrastructure boundary
 
 With explicit approval, a narrow Proxmox INPUT exception now allows only

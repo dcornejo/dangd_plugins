@@ -144,6 +144,10 @@ only with one another. Packaging does not weaken dangd's duplicate-owner check.
 
 ## Planned plugins
 
+- NTP development also has a bounded IPv4/IPv6 loopback-only UDP readiness
+  helper. Fake-responder tests pass on Linux/FreeBSD; synchronization is a
+  separate observation, and real daemon ownership/service wiring remains gated.
+
 - `ntp` has a pinned, schema-validated RFC 9249
   `ietf-ntp@2022-07-05` foundation, a side-effect-free configuration parser and
   dependency-ordered English delta planner, and a development-only ABI-v7

@@ -427,3 +427,25 @@ Programmatic daemon or service-manager APIs are required where the platform
 supplies them; a process boundary is acceptable only when no supported API
 exists and must use an absolute executable path and fixed argument vector
 without a shell.
+
+### Local NTP endpoint readiness
+
+`ProbeLocalNtp` uses a direct connected UDP socket, accepting only literal
+`127.0.0.1` or `::1` and an explicit nonzero port. One query has a fixed
+1..30000ms deadline; interruptions never extend it and there is no retry or
+clock adjustment. The supported [RFC 5905](https://www.rfc-editor.org/rfc/rfc5905)
+subset is a 48-byte NTPv4 server response with a matching origin timestamp,
+nonzero receive/transmit timestamps and stratum 1..16. The request carries a
+current-era transmit timestamp with an unpredictable fraction. Wrong version,
+mode, origin, length, kiss-of-death, or invalid timestamps fail closed; MACs and
+extensions are deliberately unsupported by this unauthenticated local probe.
+
+Successful readiness means only that the selected endpoint responded. LI=3 or
+stratum=16 produces `synchronized=false`, not activation failure by itself.
+Even `synchronized=true` is a daemon assertion, not measured clock accuracy.
+Pair readiness with pinned process/deployment ownership and configuration
+checks; a UDP response cannot establish which process owns the socket or which
+configuration it loaded. Production service/transaction wiring remains closed.
+Five fake-responder tests pass locally and natively on Linux and FreeBSD,
+covering IPv4/IPv6, synchronization distinction, nine malformed-response cases,
+silence and input refusal. No real time daemon was used in this checkpoint.

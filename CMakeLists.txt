@@ -171,6 +171,7 @@ add_library(dangd_ntp_plugin MODULE
   plugins/ntp/src/chrony_action_adapter.cc plugins/ntp/src/chrony_transaction.cc
   plugins/ntp/src/chrony_files.cc plugins/ntp/src/managed_file.cc
   plugins/ntp/src/chrony_config.cc
+  plugins/ntp/src/ntp_readiness.cc
   plugins/ntp/src/freebsd/ntpd_config.cc
   plugins/ntp/src/freebsd/ntpd_transaction.cc
   plugins/ntp/src/ntp_adapter.cc
@@ -501,6 +502,14 @@ if(BUILD_TESTING)
   target_compile_options(ntp_config_test PRIVATE
     -Wall -Wextra -Wpedantic -Wconversion -Wshadow)
   add_test(NAME rfc9249_configuration_planning COMMAND ntp_config_test)
+  add_executable(ntp_readiness_test tests/ntp_readiness_test.cc
+    plugins/ntp/src/ntp_readiness.cc)
+  target_compile_features(ntp_readiness_test PRIVATE cxx_std_20)
+  target_include_directories(ntp_readiness_test PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
+  target_link_libraries(ntp_readiness_test PRIVATE GTest::gtest_main)
+  target_compile_options(ntp_readiness_test PRIVATE
+    -Wall -Wextra -Wpedantic -Wconversion -Wshadow)
+  add_test(NAME rfc9249_local_endpoint_readiness COMMAND ntp_readiness_test)
   add_executable(ntp_chrony_config_test
     tests/ntp_chrony_config_test.cc plugins/ntp/src/chrony_config.cc)
   target_compile_features(ntp_chrony_config_test PRIVATE cxx_std_20)
