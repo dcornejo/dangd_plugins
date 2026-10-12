@@ -23,8 +23,31 @@ No source checkout, time-service configuration or daemon was modified.
 FreeBSD lab VM 6201 (`dang-bsd-1`, 10.10.12.12) reports FreeBSD 16.0-CURRENT
 and base ntpd 4.2.8p18-a. Test sources were copied to
 `/tmp/dang-ntp-validation-Egu4sg`, but the compiler remained in `biord` disk
-wait. The build did not complete, so native FreeBSD validation remains open.
+wait. The initial build did not complete.
 Its existing `/home/dave/src/dang_plugins` checkout was not modified.
+
+### Follow-up after recovery
+
+The guest eventually shut down after the graceful reboot task had timed out.
+The scoped API start task completed with `OK`, and the guest returned with a
+fresh uptime. Host sampled I/O pressure dropped near zero without any host
+reboot, force reset or storage configuration changes. This does not establish
+the underlying cause or guarantee the storage problem cannot recur.
+
+The first completed FreeBSD compilation exposed missing explicit socket/IPv6
+headers in `ntpd_config.cc`; Linux/macOS transitive headers had masked it.
+Added `<sys/socket.h>` and `<netinet/in.h>`, then rebuilt with C++20 and the
+warning flags above (GoogleTest headers marked as system headers).
+
+- FreeBSD: `ntp_ntpd_config_test` 6/6 and `ntp_chrony_preflight_test` 5/5 passed.
+- Linux: rebuilt the corrected translator; the same 6+5 tests passed.
+- Local: rebuilt corrected translator/plugin; all 13 RFC 9249 CTest groups
+  passed. The prior full local suite remains 46/46; only this RFC subset was
+  rerun for the include fix.
+
+These are now native compiler/test results on both operating systems. No
+ntpd/chronyd activation, time-service configuration or live-daemon rollback
+was performed by this follow-up; those deployment gates remain open.
 
 ## Infrastructure boundary
 
@@ -43,7 +66,8 @@ host storage latency, but do not identify a faulty disk or establish a cause.
 
 The operator-approved graceful reboot of VM 6201 was submitted once through
 the scoped API token. Task completed with `VM quit/powerdown failed`; it is
-not a successful reboot. No force reset, Proxmox reboot or storage setting
-change was performed. Linux tests subsequently finished successfully.
+not proof of a successful reboot. The later observed shutdown and successful
+start are recorded separately above. No force reset, Proxmox reboot or storage
+setting change was performed. Linux tests subsequently finished successfully.
 Scratch sources/binaries remain for inspection/retest. Native FreeBSD daemon
 syntax, activation, rollback and operational readback remain unvalidated.

@@ -9,6 +9,14 @@ All notable changes to the external dangd plugin collection are recorded here.
 
 ### Changed
 
+- Fixed FreeBSD ntpd-translator compilation by explicitly including socket
+  and IPv6 definition headers rather than relying on Linux/macOS transitive
+  includes. After VM 6201's delayed shutdown and successful scoped-API start,
+  native FreeBSD translation/adapter tests passed 6/6 and wrapper tests 5/5.
+  Linux rerun passed the same 6+5 tests; local RFC 9249 CTest passed 13/13.
+  Updated validation evidence; no native daemon activation or new production
+  readiness claim is made. No host reset or storage change was needed.
+
 - Revalidated the ntpd translator/actual FreeBSD adapter on Linux (6/6 tests)
   and chrony wrapper policy (5/5 tests). Recorded the native evidence in
   plugins/ntp/VALIDATION.md. FreeBSD compilation remains incomplete because

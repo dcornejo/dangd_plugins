@@ -2,6 +2,10 @@
 // SPDX-License-Identifier: Apache-2.0
 /** @file Side-effect-free exact unicast projection for FreeBSD base ntpd. */
 #include "plugins/ntp/src/freebsd/ntpd_config.h"
+// FreeBSD does not expose address families or IPv6 definitions transitively
+// from arpa/inet.h. Include their owning headers explicitly on every platform.
+#include <sys/socket.h>
+#include <netinet/in.h>
 #include <arpa/inet.h>
 #include <sstream>
 #include <utility>

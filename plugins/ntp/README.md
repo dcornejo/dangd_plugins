@@ -4,8 +4,8 @@
 # RFC 9249 NTP plugin
 
 See [VALIDATION.md](VALIDATION.md) for the current platform evidence and
-infrastructure limits, including the Linux translation/preflight rerun and
-the incomplete native FreeBSD build.
+infrastructure limits, including successful Linux and FreeBSD native
+translation/preflight tests following the FreeBSD include fix and recovery.
 
 This directory contains the pinned standards foundation, platform-neutral
 configuration planner, and development-stage loadable target for an eventual
@@ -327,7 +327,9 @@ Failure clears output and diagnostics omit key material/address arguments.
 The portable `rfc9249_ntpd_translation` test compiles the actual FreeBSD
 adapter on any POSIX build host, exercises translation/refusals and verifies
 that apply and operational publication remain closed. This is not native
-FreeBSD daemon evidence. Ownership/installation, acknowledged lifecycle,
+FreeBSD daemon evidence. A separate native FreeBSD build/run now passes the
+six translation/adapter tests and five wrapper-policy tests, as recorded in
+VALIDATION.md; these still do not start ntpd. Ownership/installation, acknowledged lifecycle,
 rollback, native syntax/live tests and deployment selection remain unfinished.
 Both adapters then need NMDA operational readback and isolated tests.
 Programmatic daemon or service-manager APIs are required where the platform
