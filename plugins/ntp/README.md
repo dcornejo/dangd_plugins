@@ -540,3 +540,34 @@ ancestor permission here is an explicit test-only exception. Retain the empty
 scratch directory for inspection, or remove that exact directory afterwards.
 Passing this check is not live activation, clock confinement or production
 readiness evidence.
+
+### Clock-denied FreeBSD launch boundary
+
+The shared `LaunchProcessDescriptor` and `ProcessTimeService` accept an optional
+`freebsd_clock_jail` ID. Nonzero selects a caller-owned persistent jail; zero
+keeps the existing unconfined default. Before fork the launcher gets a retained
+jail descriptor and verifies `allow.adjtime=0` and `allow.settime=0`. The child
+attaches through that descriptor, checks the same object's permissions again,
+then closes the descriptor before exec. There is no arbitrary post-fork callback,
+shell or dangling numeric-ID lookup. Linux/macOS refuse this option, and FreeBSD
+kernels without descriptor-based jail APIs fail closed.
+
+The [FreeBSD jail manual](https://man.freebsd.org/cgi/man.cgi?query=jail&sektion=8)
+and [kernel privilege checks](https://github.com/freebsd/freebsd-src/blob/main/sys/kern/kern_jail.c)
+define the two clock grants. The owner must keep both disabled throughout child
+lifetime; external privileged administrators can still change jail policy.
+This is a clock-privilege boundary, not a complete privilege/filesystem/network
+sandbox, a way to discipline the production host clock, or automatic jail
+creation/adoption by dangd. A live NTP test also needs an exclusively owned
+endpoint and explicit configuration/lifecycle wiring.
+
+FreeBSD's explicit root-only `process_clock_jail_native_test` creates its own
+temporary persistent jail through native APIs, with IP4/IP6 disabled and host
+filesystem root. It launches only the harmless `process_launch_fixture`; the
+fixture attests jailed state, while the launcher performs the permission checks.
+It then tests each forbidden clock grant with no child running, stops/reaps
+the fixture and removes the jail. Build that target and run `sudo
+<build>/process_clock_jail_native_test <absolute-build-path>/process_launch_fixture`.
+No clock-setting syscall is used. This shared-root test must never be described
+as filesystem confinement or live ntpd readiness evidence; production remains
+disabled pending isolated endpoint and actual daemon transaction tests.

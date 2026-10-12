@@ -18,13 +18,16 @@ namespace dang::ntp {
  * exit blocks another start until explicit stop has observed exit and released
  * the child. Stop uses SIGTERM without force escalation, then nonblocking native
  * reap. A timeout retains authority for retry, never creates a second daemon.
- * This provides no deployment trust, privileges/jail policy, endpoint ownership,
+ * Optional freebsd_clock_jail forwards the shared launcher's checked clock
+ * privilege denial; caller owns the jail and keeps its permissions unchanged.
+ * This provides no deployment trust, broader privilege policy, endpoint ownership,
  * daemon syntax validation, double-fork tracking, or crash-restart recovery.
  */
 class ProcessTimeService final : public TimeService {
  public:
   ProcessTimeService(int executable, std::vector<std::string> arguments,
-      native::LaunchedProcess& child, std::chrono::milliseconds timeout);
+      native::LaunchedProcess& child, std::chrono::milliseconds timeout,
+      int freebsd_clock_jail = 0);
   bool Active(bool* active, std::string* error) override;
   bool SetActive(bool active, std::string* error) override;
  private:
@@ -35,5 +38,6 @@ class ProcessTimeService final : public TimeService {
   std::chrono::milliseconds timeout_;
   bool admitted_;
   bool failed_start_ = false;
+  int clock_jail_;
 };
 }  // namespace dang::ntp

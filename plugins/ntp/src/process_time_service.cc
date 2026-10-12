@@ -14,9 +14,10 @@ bool Fail(const char* message, std::string* error) {
 }
 ProcessTimeService::ProcessTimeService(int executable,
     std::vector<std::string> arguments, native::LaunchedProcess& child,
-    std::chrono::milliseconds timeout)
+    std::chrono::milliseconds timeout, int freebsd_clock_jail)
     : executable_(executable), arguments_(std::move(arguments)), child_(child),
-      timeout_(timeout), admitted_(child.descriptor == -1 && child.pid == -1) {}
+      timeout_(timeout), admitted_(child.descriptor == -1 && child.pid == -1),
+      clock_jail_(freebsd_clock_jail) {}
 bool ProcessTimeService::Valid(std::string* error) const {
   return (admitted_ && executable_ >= 0 && timeout_.count() >= 1 &&
           timeout_.count() <= 30000) ||
@@ -54,7 +55,7 @@ bool ProcessTimeService::SetActive(bool active, std::string* error) {
     return alive || Fail("exited child requires explicit stop recovery before restart", error);
   }
   if (child_.pid != -1) return Fail("unresolved child prevents another launch", error);
-  if (!native::LaunchProcessDescriptor(executable_, arguments_, timeout_, &child_, error)) {
+  if (!native::LaunchProcessDescriptor(executable_, arguments_, timeout_, &child_, error, clock_jail_)) {
     failed_start_ = true;
     return false;
   }

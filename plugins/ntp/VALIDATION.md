@@ -223,6 +223,33 @@ network interfaces, Proxmox settings and other VMs are untouched.
 Clock confinement, endpoint ownership and live activation/rollback still need
 separate validation. A filesystem trust check cannot supply those guarantees.
 
+## 2026-10-12: descriptor-based clock-denied jail launch
+
+The full local build and all 52 CTest groups pass. Linux VM 6101 and FreeBSD
+VM 6201 each compile/run 18 native regression tests: seven pinned launches,
+four portable launch-policy tests and seven owned lifecycle tests, using the
+fresh scratch directories recorded above. Default unconfined behavior and
+unsupported/invalid clock-jail refusal remain tested.
+
+An explicit root-only FreeBSD harness creates a temporary persistent jail
+through native jail_set with IP4/IP6 disabled and filesystem root `/`. The
+launcher gets a non-owning retained jail descriptor, checks both clock grants,
+attaches via jail_attach_jd, checks the retained object's permissions again,
+and closes that authority before exec. The harmless fixture attests jailed
+state, stops and is reaped. Each positive clock grant is then enabled only in
+the empty owned jail and correctly refused before fork. The jail is explicitly
+removed and a subsequent read-only jls lists none. No time daemon or
+clock-setting syscall is used; this is not filesystem/endpoint confinement.
+
+Native testing identified two API details now reflected in the implementation:
+jail_set Boolean options use presence/negative names rather than integer zero;
+jail_get self-name lookup cannot provide the post-attach check. Retaining the
+jail descriptor addresses the second issue and avoids jail-ID reuse between
+checks/attachment. Older kernels without these descriptor APIs fail closed.
+An external privileged owner can still change permissions later and must keep
+both clock grants denied throughout the child's lifetime. Actual ntpd isolated
+endpoint readiness, live transactions and production activation remain untested.
+
 ## Infrastructure boundary
 
 With explicit approval, a narrow Proxmox INPUT exception now allows only

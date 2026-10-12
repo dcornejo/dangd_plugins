@@ -37,6 +37,11 @@ FreeBSD deployment preparation now builds fixed -n/-c/-p/-f argv and retains
 the checked executable via shared trusted-path helpers, without executing it.
 This is not clock isolation or a production daemon allowlist; actual activation
 remains gated. Chrony path preflight also rejects embedded-NUL truncation.
+The shared launcher now optionally attaches through a retained FreeBSD jail
+descriptor, with both clock grants checked before fork and again before exec.
+The native fixture test creates/removes only its own network-disabled jail;
+no service CLI or clock-setting call is used. This is not a general sandbox
+or validation of actual NTP endpoint isolation/production activation.
 
 - `example`: no operating-system mutation and no process creation.
 - `kea`: no process creation. Configuration, status, leases, hosts,

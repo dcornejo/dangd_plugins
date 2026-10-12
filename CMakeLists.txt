@@ -540,6 +540,14 @@ if(BUILD_TESTING)
   target_compile_options(ntp_ntpd_deployment_test PRIVATE -Wall -Wextra -Wpedantic -Wconversion -Wshadow)
   add_test(NAME rfc9249_ntpd_deployment_trust COMMAND ntp_ntpd_deployment_test)
   if(CMAKE_SYSTEM_NAME STREQUAL "FreeBSD")
+    add_executable(process_clock_jail_native_test tests/process_clock_jail_native_test.cc
+      plugins/ntp/src/process_time_service.cc plugins/common/process_launch.cc
+      plugins/common/process_descriptor.cc plugins/common/process_release.cc)
+    target_compile_features(process_clock_jail_native_test PRIVATE cxx_std_20)
+    target_link_libraries(process_clock_jail_native_test PRIVATE pthread)
+    target_include_directories(process_clock_jail_native_test PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
+    target_compile_options(process_clock_jail_native_test PRIVATE -Wall -Wextra -Wpedantic -Wconversion -Wshadow)
+    # Explicit root-only disposable-jail test, excluded from normal CTest.
     # Explicit privileged file preflight, never normal CTest or daemon launch.
     add_executable(ntp_ntpd_deployment_native_test
       tests/ntp_ntpd_deployment_native_test.cc plugins/common/trusted_path.cc
@@ -616,6 +624,9 @@ if(BUILD_TESTING)
   add_test(NAME native_process_launch_rejection_policy COMMAND process_launch_policy_test)
   if(CMAKE_SYSTEM_NAME STREQUAL "Linux" OR CMAKE_SYSTEM_NAME STREQUAL "FreeBSD")
     add_executable(process_launch_fixture tests/process_launch_fixture.cc)
+    if(CMAKE_SYSTEM_NAME STREQUAL "FreeBSD")
+      add_dependencies(process_clock_jail_native_test process_launch_fixture)
+    endif()
     target_compile_features(process_launch_fixture PRIVATE cxx_std_20)
     target_compile_options(process_launch_fixture PRIVATE -Wall -Wextra -Wpedantic -Wconversion -Wshadow)
     add_executable(process_launch_test tests/process_launch_test.cc

@@ -35,4 +35,15 @@ TEST(ProcessLaunchPolicy, RejectsInvalidDeadlinesBeforeMutation) {
     EXPECT_EQ(child.descriptor, -1);
   }
 }
+TEST(ProcessLaunchPolicy, RejectsInvalidOrUnsupportedClockJailsBeforeFork) {
+  LaunchedProcess child;
+  std::string error;
+  EXPECT_FALSE(LaunchProcessDescriptor(-1, {"/program"}, std::chrono::seconds(1), &child, &error, -1));
+  EXPECT_EQ(error, "invalid clock-denied jail ID");
+#if !defined(__FreeBSD__)
+  EXPECT_FALSE(LaunchProcessDescriptor(-1, {"/program"}, std::chrono::seconds(1), &child, &error, 1));
+  EXPECT_EQ(error, "clock-denied jail launch requires FreeBSD");
+#endif
+  EXPECT_EQ(child.pid, -1); EXPECT_EQ(child.descriptor, -1);
+}
 }  // namespace dang::native

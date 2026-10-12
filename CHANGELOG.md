@@ -9,6 +9,16 @@ All notable changes to the external dangd plugin collection are recorded here.
 
 ### Changed
 
+- Added optional clock-denied FreeBSD jail confinement to the shared launcher
+  and ProcessTimeService. Retain a jail descriptor, require both clock grants
+  off before fork, attach/recheck that object before exec and close authority
+  before daemon code. Other platforms/unsupported kernels fail closed; default
+  launch stays unconfined. FreeBSD's explicit root-only harmless-fixture harness
+  passes attachment, rejected clock grants and owned jail removal without time
+  daemons or clock-setting calls. All 52 local groups and 18 native process
+  regressions per Linux/FreeBSD host pass. Endpoint/full sandbox and live NTP
+  activation remain unvalidated; update docs and API caveats.
+
 - Completed final ntpd/chrony deployment validation after authorized starts of
   VMs 6101/6201: seven tests in each suite pass on both Linux and FreeBSD. Added
   an explicit FreeBSD privileged read-only base-image preflight, excluded from

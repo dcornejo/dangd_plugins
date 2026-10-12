@@ -14,7 +14,11 @@
 #include <linux/sched.h>
 #include <sys/syscall.h>
 #elif defined(__FreeBSD__)
+#include <sys/param.h>
 #include <sys/procdesc.h>
+#include <sys/jail.h>
+#include <sys/uio.h>
+#include <sys/syscall.h>
 #endif
 #include <cerrno>
 #include <cstdint>
@@ -36,6 +40,39 @@ struct Fd {
   void Reset() { if (fd >= 0) close(fd); fd = -1; }
   ~Fd() { Reset(); }
 };
+#if defined(__FreeBSD__)
+// Pure syscall with stack iovecs: usable after pdfork without allocator/locks.
+int ClockJailPolicy(int authority, bool descriptor) {
+#if defined(JAIL_GET_DESC) && defined(JAIL_USE_DESC)
+  int adjust = -1, set = -1, returned = -1;
+  char jid_key[] = "jid", desc_key[] = "desc";
+  char adjust_key[] = "allow.adjtime", set_key[] = "allow.settime";
+  iovec policy[] = {
+    {descriptor ? static_cast<void*>(desc_key) : static_cast<void*>(jid_key), descriptor ? sizeof(desc_key) : sizeof(jid_key)},
+    {&authority, sizeof(authority)},
+    {adjust_key, sizeof(adjust_key)}, {&adjust, sizeof(adjust)},
+    {set_key, sizeof(set_key)}, {&set, sizeof(set)},
+    {desc_key, sizeof(desc_key)}, {&returned, sizeof(returned)}
+  };
+  // Do not include the duplicate desc output when checking a retained fd.
+  if (syscall(SYS_jail_get, policy, descriptor ? 6U : 8U,
+              descriptor ? JAIL_USE_DESC : JAIL_GET_DESC) < 0) return -1;
+  if (adjust != 0 || set != 0) {
+    if (!descriptor && returned >= 0) close(returned);
+    errno = EPERM; return -1;
+  }
+  if (descriptor) return 0;
+  const int pinned = fcntl(returned, F_DUPFD_CLOEXEC, 10);
+  const int saved = errno;
+  if (returned >= 0) close(returned);
+  errno = saved;
+  return pinned;
+#else
+  (void)authority; (void)descriptor;
+  errno = ENOTSUP; return -1;
+#endif
+}
+#endif
 [[noreturn]] void ChildFailure(int fd, int code) {
   const char* bytes = reinterpret_cast<const char*>(&code);
   std::size_t sent = 0;
@@ -48,7 +85,7 @@ struct Fd {
   _exit(127);
 }
 [[noreturn]] void ExecuteChild(int parent_socket, int executable, int report,
-                              int null_stream, char* const* argv) {
+                              int null_stream, char* const* argv, int clock_jail) {
   // No allocation, locks or C++ destruction after fork. Prepare every pointer
   // in the parent; use only native async-signal-safe calls until exec/_exit.
   close(parent_socket);
@@ -64,10 +101,14 @@ struct Fd {
     if (dup2(null_stream, fd) < 0) ChildFailure(4, errno);
   if (fcntl(3, F_SETFD, FD_CLOEXEC) < 0 ||
       fcntl(4, F_SETFD, FD_CLOEXEC) < 0) ChildFailure(4, errno);
+#if defined(__FreeBSD__)
+  if (clock_jail >= 0 && (dup2(clock_jail, 5) < 0 ||
+      fcntl(5, F_SETFD, FD_CLOEXEC) < 0)) ChildFailure(4, errno);
+#endif
 #if defined(__linux__) && defined(SYS_close_range)
   if (syscall(SYS_close_range, 5U, UINT_MAX, 0U) < 0) ChildFailure(4, errno);
 #elif defined(__FreeBSD__)
-  if (close_range(5U, UINT_MAX, 0) < 0) ChildFailure(4, errno);
+  if (close_range(clock_jail >= 0 ? 6U : 5U, UINT_MAX, 0) < 0) ChildFailure(4, errno);
 #else
   ChildFailure(4, ENOTSUP);
 #endif
@@ -83,6 +124,19 @@ struct Fd {
   sigemptyset(&mask);
   if (sigprocmask(SIG_SETMASK, &mask, nullptr) < 0 || chdir("/") < 0)
     ChildFailure(4, errno);
+#if defined(__FreeBSD__)
+#if defined(SYS_jail_attach_jd)
+  if (clock_jail >= 0 &&
+      (syscall(SYS_jail_attach_jd, 5) < 0 ||
+       ClockJailPolicy(5, true) < 0 || chdir("/") < 0))
+    ChildFailure(4, errno);
+  if (clock_jail >= 0) close(5);
+#else
+  if (clock_jail >= 0) ChildFailure(4, ENOTSUP);
+#endif
+#else
+  (void)clock_jail;
+#endif
   char* environment[] = {nullptr};
 #if defined(__linux__) && defined(SYS_execveat)
   syscall(SYS_execveat, 3, "", argv, environment, AT_EMPTY_PATH);
@@ -98,11 +152,23 @@ struct Fd {
 bool LaunchProcessDescriptor(int executable_fd,
                              const std::vector<std::string>& arguments,
                              std::chrono::milliseconds timeout,
-                             LaunchedProcess* process, std::string* error) {
+                             LaunchedProcess* process, std::string* error,
+                             int freebsd_clock_jail) {
   if (!process || process->descriptor != -1 || process->pid != -1)
     return Fail("launch requires an empty child output", error);
   if (timeout.count() <= 0 || timeout > std::chrono::seconds(30))
     return Fail("launch timeout must be between 1 and 30000 ms", error);
+  if (freebsd_clock_jail < 0) return Fail("invalid clock-denied jail ID", error);
+#if defined(__FreeBSD__)
+  Fd clock_authority;
+  if (freebsd_clock_jail != 0) {
+    clock_authority.fd = ClockJailPolicy(freebsd_clock_jail, false);
+    if (clock_authority.fd < 0) return SystemError("validate clock-denied jail", error);
+  }
+#else
+  if (freebsd_clock_jail != 0)
+    return Fail("clock-denied jail launch requires FreeBSD", error);
+#endif
   if (arguments.empty() || arguments.size() > 64 || arguments[0].empty() ||
       arguments[0].front() != '/')
     return Fail("launch requires bounded absolute executable argv", error);
@@ -153,7 +219,13 @@ bool LaunchProcessDescriptor(int executable_fd,
   process->pid = -1;
 #endif
   if (process->pid == 0)
-    ExecuteChild(parent.fd, executable.fd, report.fd, null_stream.fd, argv.data());
+    ExecuteChild(parent.fd, executable.fd, report.fd, null_stream.fd, argv.data(),
+#if defined(__FreeBSD__)
+                 clock_authority.fd
+#else
+                 -1
+#endif
+                 );
   const int create_error = errno;
   const int restore_error = pthread_sigmask(SIG_SETMASK, &previous, nullptr);
   if (restore_error) return SystemError("restore launch-thread signals", error, restore_error);

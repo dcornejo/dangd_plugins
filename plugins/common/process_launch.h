@@ -37,12 +37,21 @@ struct LaunchedProcess {
  * Linux needs clone3/CLONE_PIDFD, execveat and close_range; unsupported kernels/platforms
  * fail closed. FreeBSD launches use PD_DAEMON so closing the procdesc is not an
  * implicit force kill. This is not adoption or restart recovery of old daemons.
- * Credentials and namespaces are unchanged: a cleared environment is not a
- * privilege/jail sandbox. Daemon-specific confinement remains caller policy.
+ * Optional freebsd_clock_jail attaches the child to a caller-owned persistent
+ * FreeBSD jail before exec. Both allow.adjtime and allow.settime must be zero,
+ * checked through a retained jail descriptor before fork and again inside the
+ * attached child. Descriptor-based jail_get/jail_attach_jd support is required;
+ * unsupported kernels fail closed. Other platforms
+ * refuse a nonzero jail; negative IDs are invalid. The caller keeps this jail
+ * alive and its permissions unchanged for the child's entire lifetime. This
+ * denies clock privileges, not filesystem/network access or all other powers;
+ * external root can change jail policy. Zero retains the unconfined default.
+ * No arbitrary post-fork callback runs. Daemon-specific deployment, endpoint
+ * isolation and broader privilege policy remain caller responsibilities.
  */
 [[nodiscard]] bool LaunchProcessDescriptor(
     int executable_fd, const std::vector<std::string>& arguments,
     std::chrono::milliseconds timeout, LaunchedProcess* process,
-    std::string* error);
+    std::string* error, int freebsd_clock_jail = 0);
 }  // namespace dang::native
 #endif
