@@ -302,7 +302,29 @@ exercises the disposable override in `tests/systemd/ntp-live-refused-override.co
 Production selection and
 broader observed-state readback remain pending; this is not a complete security
 audit of every systemd namespace/resource option.
-FreeBSD still needs its base-ntpd translation.
+### FreeBSD base-ntpd translation
+
+`src/freebsd/ntpd_config.cc` renders deterministic server and symmetric-peer
+configuration with numeric IPv4/IPv6 addresses, explicit NTPv3/v4 and polling
+exponents 4–17, preference and server-only burst/iburst. This follows the
+[FreeBSD ntp.conf manual](https://man.freebsd.org/cgi/man.cgi?query=ntp.conf).
+The FreeBSD adapter runs these semantic checks during validation without
+installing files or touching the host time service.
+
+Custom listener/association ports, association-specific source interfaces,
+authentication keys/enabled authentication, reference-clock master and RFC
+8519 ACL intent are rejected with module/path attribution, not silently
+discarded. ntpd's `enable/disable auth` does not mean enable/disable packet
+authentication, so the translator never uses it as a substitute. Multicast,
+unspecified, IPv4-mapped IPv6 and special `127.127.x.x` driver addresses are
+refused, as are directive injection and polling values the daemon would clamp.
+Failure clears output and diagnostics omit key material/address arguments.
+
+The portable `rfc9249_ntpd_translation` test compiles the actual FreeBSD
+adapter on any POSIX build host, exercises translation/refusals and verifies
+that apply and operational publication remain closed. This is not native
+FreeBSD daemon evidence. Ownership/installation, acknowledged lifecycle,
+rollback, native syntax/live tests and deployment selection remain unfinished.
 Both adapters then need NMDA operational readback and isolated tests.
 Programmatic daemon or service-manager APIs are required where the platform
 supplies them; a process boundary is acceptable only when no supported API

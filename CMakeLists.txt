@@ -171,6 +171,7 @@ add_library(dangd_ntp_plugin MODULE
   plugins/ntp/src/chrony_action_adapter.cc plugins/ntp/src/chrony_transaction.cc
   plugins/ntp/src/chrony_files.cc plugins/ntp/src/managed_file.cc
   plugins/ntp/src/chrony_config.cc
+  plugins/ntp/src/freebsd/ntpd_config.cc
   plugins/ntp/src/ntp_adapter.cc
   plugins/ntp/src/ntp_config.cc
   plugins/ntp/src/ntp_plugin.cc
@@ -508,6 +509,14 @@ if(BUILD_TESTING)
   target_compile_options(ntp_chrony_config_test PRIVATE
     -Wall -Wextra -Wpedantic -Wconversion -Wshadow)
   add_test(NAME rfc9249_chrony_translation COMMAND ntp_chrony_config_test)
+  add_executable(ntp_ntpd_config_test tests/ntp_ntpd_config_test.cc
+    plugins/ntp/src/freebsd/ntpd_config.cc plugins/ntp/src/ntp_adapter.cc
+    plugins/ntp/src/freebsd/adapter_freebsd.cc)
+  target_compile_features(ntp_ntpd_config_test PRIVATE cxx_std_20)
+  target_include_directories(ntp_ntpd_config_test PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
+  target_link_libraries(ntp_ntpd_config_test PRIVATE GTest::gtest_main)
+  target_compile_options(ntp_ntpd_config_test PRIVATE -Wall -Wextra -Wpedantic -Wconversion -Wshadow)
+  add_test(NAME rfc9249_ntpd_translation COMMAND ntp_ntpd_config_test)
   add_executable(ntp_chrony_preflight_test tests/ntp_chrony_preflight_test.cc plugins/ntp/src/chrony_preflight.cc)
   target_compile_features(ntp_chrony_preflight_test PRIVATE cxx_std_20)
   target_include_directories(ntp_chrony_preflight_test PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
@@ -568,6 +577,7 @@ if(BUILD_TESTING)
     plugins/ntp/src/chrony_action_adapter.cc plugins/ntp/src/chrony_transaction.cc
     plugins/ntp/src/chrony_files.cc plugins/ntp/src/managed_file.cc
     plugins/ntp/src/chrony_config.cc
+    plugins/ntp/src/freebsd/ntpd_config.cc
     plugins/ntp/src/ntp_adapter.cc
     ${DANG_NTP_PLATFORM_SOURCE})
   target_compile_features(ntp_adapter_test PRIVATE cxx_std_20)

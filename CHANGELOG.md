@@ -9,6 +9,16 @@ All notable changes to the external dangd plugin collection are recorded here.
 
 ### Changed
 
+- Added a side-effect-free FreeBSD base-ntpd unicast translator and wired its
+  semantic checks into the FreeBSD adapter. Preserve server/peer, NTPv3/v4,
+  polling, preference and server burst flags. Reject unmapped ports, source
+  binding, authentication, reference-clock and ACL intent; refuse special
+  addresses, injection and poll clamping. Compile/test the actual FreeBSD
+  adapter in the portable test target; native apply/readback stay closed.
+  All 46 local CTest groups passed, including 13 RFC 9249 groups.
+  Native guest validation remains pending: Proxmox/API guest agents respond,
+  but the lab management IPs do not respond to host ping or SSH.
+
 - Confined disposable chrony PID, drift, log and command-socket paths to fixed
   children of the managed-fragment directory. Reject duplicate infrastructure
   directives, traversal, sibling directories and managed-input collisions;

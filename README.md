@@ -157,5 +157,7 @@ only with one another. Packaging does not weaken dangd's duplicate-owner check.
   Ordered native action wiring is tested with explicitly selected disposable
   Linux files/services. Ordinary file/service mutation and operational
   readback still fail closed, and
-  FreeBSD translation has not started. It is not installed or packaged yet;
+  FreeBSD now has a tested base-ntpd unicast translator with exact semantic
+  refusals wired into validation; native lifecycle/readback are still pending.
+  It is not installed or packaged yet;
   see `plugins/ntp/README.md`.
