@@ -196,6 +196,33 @@ without daemon activation. No actual NTP configuration was loaded or clock
 changed. Production activation stays closed pending trusted invocation,
 endpoint ownership, clock confinement and live transaction validation.
 
+## 2026-10-12: final deployment reruns and actual base-image preflight
+
+The operator authorized starting VMs 6101 and 6201; both scoped Proxmox start
+tasks returned OK. Both guests are reachable with verified-key SSH. Linux's
+previous temporary test tree was removed at boot, so final sources were copied
+to `/tmp/dang-ntp-final-XSRGpe` (Linux) and `/tmp/dang-ntp-final-KmAokF`
+(FreeBSD). All seven ntpd deployment tests and all seven chrony deployment
+tests compile with the project warning flags and pass on each platform,
+including final writable-leaf/trailing-slash and embedded-NUL hardening. This
+supersedes the native-validation limitation in the previous checkpoint.
+The full local build and all 52 CTest groups also pass.
+
+An explicit privileged native preflight executable is added for FreeBSD,
+outside ordinary CTest. It validates actual root-owned `/usr/sbin/ntpd` and
+`/tmp/dang-ntpd-native-uTzjiW`, retains CLOEXEC image/directory descriptors and
+prepares exact foreground argv. The real-image check passes; no daemon executes
+and no configuration, PID or drift file is installed. The dedicated root-owned
+scratch directory remains empty for inspection.
+The harness also rejects non-root execution (exit 2) and a broad writable
+`/tmp` deployment root (exit 1), without launching a daemon.
+VM starts and scratch-directory
+creation are the only infrastructure mutations; normal time services/clocks,
+network interfaces, Proxmox settings and other VMs are untouched.
+
+Clock confinement, endpoint ownership and live activation/rollback still need
+separate validation. A filesystem trust check cannot supply those guarantees.
+
 ## Infrastructure boundary
 
 With explicit approval, a narrow Proxmox INPUT exception now allows only

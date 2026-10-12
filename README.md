@@ -155,7 +155,8 @@ only with one another. Packaging does not weaken dangd's duplicate-owner check.
   invocation, confinement and actual production activation remain unfinished.
   FreeBSD deployment preflight now retains a checked executable and builds
   fixed foreground argv through shared nonsymbolic-path helpers. Final native
-  path-hardening reruns await the stopped lab VMs; clock confinement remains open.
+  ntpd/chrony path-hardening suites pass on both platforms, and the actual
+  FreeBSD base image passes read-only preflight. Clock confinement remains open.
 
 - `ntp` has a pinned, schema-validated RFC 9249
   `ietf-ntp@2022-07-05` foundation, a side-effect-free configuration parser and

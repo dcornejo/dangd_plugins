@@ -9,6 +9,13 @@ All notable changes to the external dangd plugin collection are recorded here.
 
 ### Changed
 
+- Completed final ntpd/chrony deployment validation after authorized starts of
+  VMs 6101/6201: seven tests in each suite pass on both Linux and FreeBSD. Added
+  an explicit FreeBSD privileged read-only base-image preflight, excluded from
+  CTest; actual root-owned /usr/sbin/ntpd passes descriptor/argv checks without
+  execution. Full local build and 52 groups pass. Refresh docs to remove the
+  pending native-rerun gate; clock confinement and live activation remain open.
+
 - Added shared nonsymbolic trusted-directory/executable open helpers and FreeBSD
   ntpd deployment preparation with retained descriptors, exact foreground argv
   and strict configuration/PID/drift file checks. Reject unsafe writable leaves,

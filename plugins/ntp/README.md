@@ -528,3 +528,15 @@ as foreground and `-x` as slew, not a no-clock-change mode. Therefore no actual
 ntpd is launched at this checkpoint; live validation needs explicit confinement.
 The existing chrony path checks also now reject embedded NULs rather than
 validating a native truncated pathname. See VALIDATION.md for platform evidence.
+
+The final ntpd and chrony deployment suites now pass seven tests each on Linux
+and FreeBSD. FreeBSD also builds `ntp_ntpd_deployment_native_test`, an explicit
+privileged file-preflight executable, excluded from normal CTest. To repeat:
+create a root-owned directory with `sudo mktemp -d /tmp/dang-ntpd-native-XXXXXX`,
+then pass its returned absolute path to `sudo <build>/ntp_ntpd_deployment_native_test
+<directory>`. It checks the real `/usr/sbin/ntpd` image and fixed argv but
+does not execute it, install configuration or create PID/drift files. Temporary
+ancestor permission here is an explicit test-only exception. Retain the empty
+scratch directory for inspection, or remove that exact directory afterwards.
+Passing this check is not live activation, clock confinement or production
+readiness evidence.

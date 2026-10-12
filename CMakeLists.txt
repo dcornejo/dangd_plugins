@@ -539,6 +539,15 @@ if(BUILD_TESTING)
   target_link_libraries(ntp_ntpd_deployment_test PRIVATE GTest::gtest_main)
   target_compile_options(ntp_ntpd_deployment_test PRIVATE -Wall -Wextra -Wpedantic -Wconversion -Wshadow)
   add_test(NAME rfc9249_ntpd_deployment_trust COMMAND ntp_ntpd_deployment_test)
+  if(CMAKE_SYSTEM_NAME STREQUAL "FreeBSD")
+    # Explicit privileged file preflight, never normal CTest or daemon launch.
+    add_executable(ntp_ntpd_deployment_native_test
+      tests/ntp_ntpd_deployment_native_test.cc plugins/common/trusted_path.cc
+      plugins/ntp/src/freebsd/ntpd_deployment.cc)
+    target_compile_features(ntp_ntpd_deployment_native_test PRIVATE cxx_std_20)
+    target_include_directories(ntp_ntpd_deployment_native_test PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
+    target_compile_options(ntp_ntpd_deployment_native_test PRIVATE -Wall -Wextra -Wpedantic -Wconversion -Wshadow)
+  endif()
   add_executable(ntp_chrony_preflight_test tests/ntp_chrony_preflight_test.cc plugins/ntp/src/chrony_preflight.cc)
   target_compile_features(ntp_chrony_preflight_test PRIVATE cxx_std_20)
   target_include_directories(ntp_chrony_preflight_test PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
