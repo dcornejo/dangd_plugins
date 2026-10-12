@@ -9,6 +9,12 @@ All notable changes to the external dangd plugin collection are recorded here.
 
 ### Changed
 
+- Revalidated the ntpd translator/actual FreeBSD adapter on Linux (6/6 tests)
+  and chrony wrapper policy (5/5 tests). Recorded the native evidence in
+  plugins/ntp/VALIDATION.md. FreeBSD compilation remains incomplete because
+  of disk-read waits; its approved graceful reboot failed. No force reset,
+  host reboot, storage changes or time-daemon changes were performed.
+
 - Added a side-effect-free FreeBSD base-ntpd unicast translator and wired its
   semantic checks into the FreeBSD adapter. Preserve server/peer, NTPv3/v4,
   polling, preference and server burst flags. Reject unmapped ports, source

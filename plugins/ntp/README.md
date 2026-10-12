@@ -3,6 +3,10 @@
 
 # RFC 9249 NTP plugin
 
+See [VALIDATION.md](VALIDATION.md) for the current platform evidence and
+infrastructure limits, including the Linux translation/preflight rerun and
+the incomplete native FreeBSD build.
+
 This directory contains the pinned standards foundation, platform-neutral
 configuration planner, and development-stage loadable target for an eventual
 separately packaged `ietf-ntp@2022-07-05` provider. Native Linux/FreeBSD
