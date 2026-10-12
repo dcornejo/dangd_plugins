@@ -9,6 +9,15 @@ All notable changes to the external dangd plugin collection are recorded here.
 
 ### Changed
 
+- Added shared nonsymbolic trusted-directory/executable open helpers and FreeBSD
+  ntpd deployment preparation with retained descriptors, exact foreground argv
+  and strict configuration/PID/drift file checks. Reject unsafe writable leaves,
+  symlinks, links, special modes/files and embedded-NUL/non-normalized paths.
+  Fixed embedded-NUL pathname truncation in existing chrony deployment checks.
+  All 52 local groups pass; final native hardening reruns await stopped VMs
+  6101/6201 (earlier ntpd preflight revisions passed on both). No daemon was
+  launched; ntpd clock confinement and production activation remain closed.
+
 - Added owned foreground ProcessTimeService over the pinned native launcher,
   with shared descriptor-based exited-child release. Observe SIGTERM exit
   before reap/close, retain authority on timeout and require explicit recovery

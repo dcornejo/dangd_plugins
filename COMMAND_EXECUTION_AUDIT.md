@@ -33,6 +33,10 @@ pass; no ntpd is started and production lifecycle paths are unchanged.
 exit. It never invokes a service CLI, adopts a host daemon or escalates stop
 automatically. Seven harmless-child tests pass on each Linux/FreeBSD host;
 deployment trust/confinement and actual NTP adapter activation remain gated.
+FreeBSD deployment preparation now builds fixed -n/-c/-p/-f argv and retains
+the checked executable via shared trusted-path helpers, without executing it.
+This is not clock isolation or a production daemon allowlist; actual activation
+remains gated. Chrony path preflight also rejects embedded-NUL truncation.
 
 - `example`: no operating-system mutation and no process creation.
 - `kea`: no process creation. Configuration, status, leases, hosts,

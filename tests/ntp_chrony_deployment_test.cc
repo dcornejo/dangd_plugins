@@ -36,6 +36,13 @@ TEST_F(ChronyDeploymentTest, ReadsWrapperFromTrustedTree) {
   ASSERT_TRUE(ValidateChronyTree(root, geteuid(), &contents, &error)) << error;
   EXPECT_EQ(contents, "wrapper");
 }
+TEST_F(ChronyDeploymentTest, RefusesEmbeddedNulBeforeNativePathTruncation) {
+  const auto suffix = std::string("\0ignored", 8);
+  EXPECT_FALSE(ValidateChronyTree(root + suffix, geteuid(), &contents, &error));
+  EXPECT_FALSE(ValidateChronyDefinition(root + "/main.conf" + suffix, geteuid(), &error));
+  ASSERT_EQ(chmod((root + "/main.conf").c_str(), 0755), 0);
+  EXPECT_FALSE(ValidateChronyBinary(root + "/main.conf" + suffix, geteuid(), &error));
+}
 TEST_F(ChronyDeploymentTest, RefusesWritableDirectoryAndPublicKeys) {
   ASSERT_EQ(chmod(root.c_str(), 0777), 0);
   EXPECT_FALSE(ValidateChronyTree(root, geteuid(), &contents, &error));

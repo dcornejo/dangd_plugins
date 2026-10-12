@@ -23,7 +23,7 @@ struct Fd {
 };
 int Directory(const std::string& path, uid_t owner, std::string* error) {
   const std::filesystem::path parsed(path);
-  if (!parsed.is_absolute() || parsed.lexically_normal() != parsed) {
+  if (path.find('\0') != std::string::npos || !parsed.is_absolute() || parsed.lexically_normal() != parsed) {
     Fail("chrony path must be absolute and normalized", error);
     return -1;
   }
@@ -125,7 +125,7 @@ bool ValidateChronyTree(const std::string& root, uid_t owner,
 bool ValidateChronyBinary(const std::string& path, uid_t owner,
                           std::string* error) {
   const std::filesystem::path parsed(path);
-  if (!parsed.is_absolute() || parsed.lexically_normal() != parsed)
+  if (path.find('\0') != std::string::npos || !parsed.is_absolute() || parsed.lexically_normal() != parsed)
     return Fail("chrony executable path must be absolute and normalized",
                 error);
   Fd directory{Directory(parsed.parent_path().string(), owner, error)};
@@ -153,7 +153,7 @@ bool ValidateChronyUnitPolicy(const native::UnitPolicy& policy,
 bool ValidateChronyDefinition(const std::string& path, uid_t owner,
                               std::string* error) {
   const std::filesystem::path parsed(path);
-  if (!parsed.is_absolute() || parsed.lexically_normal() != parsed)
+  if (path.find('\0') != std::string::npos || !parsed.is_absolute() || parsed.lexically_normal() != parsed)
     return Fail("chrony definition path must be absolute and normalized",
                 error);
   Fd directory{Directory(parsed.parent_path().string(), owner, error)};

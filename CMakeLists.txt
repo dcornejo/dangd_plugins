@@ -176,6 +176,7 @@ add_library(dangd_ntp_plugin MODULE
   plugins/ntp/src/process_time_service.cc
   plugins/common/process_launch.cc plugins/common/process_descriptor.cc
   plugins/common/process_release.cc
+  plugins/common/trusted_path.cc plugins/ntp/src/freebsd/ntpd_deployment.cc
   plugins/ntp/src/freebsd/ntpd_config.cc
   plugins/ntp/src/freebsd/ntpd_transaction.cc
   plugins/ntp/src/ntp_adapter.cc
@@ -531,6 +532,13 @@ if(BUILD_TESTING)
   target_link_libraries(ntp_ntpd_config_test PRIVATE GTest::gtest_main)
   target_compile_options(ntp_ntpd_config_test PRIVATE -Wall -Wextra -Wpedantic -Wconversion -Wshadow)
   add_test(NAME rfc9249_ntpd_translation COMMAND ntp_ntpd_config_test)
+  add_executable(ntp_ntpd_deployment_test tests/ntp_ntpd_deployment_test.cc
+    plugins/common/trusted_path.cc plugins/ntp/src/freebsd/ntpd_deployment.cc)
+  target_compile_features(ntp_ntpd_deployment_test PRIVATE cxx_std_20)
+  target_include_directories(ntp_ntpd_deployment_test PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
+  target_link_libraries(ntp_ntpd_deployment_test PRIVATE GTest::gtest_main)
+  target_compile_options(ntp_ntpd_deployment_test PRIVATE -Wall -Wextra -Wpedantic -Wconversion -Wshadow)
+  add_test(NAME rfc9249_ntpd_deployment_trust COMMAND ntp_ntpd_deployment_test)
   add_executable(ntp_chrony_preflight_test tests/ntp_chrony_preflight_test.cc plugins/ntp/src/chrony_preflight.cc)
   target_compile_features(ntp_chrony_preflight_test PRIVATE cxx_std_20)
   target_include_directories(ntp_chrony_preflight_test PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")

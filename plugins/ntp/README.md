@@ -499,3 +499,32 @@ launched. Daemon-specific foreground invocation, deployment/endpoint ownership,
 privilege confinement, syntax acceptance and live transaction/ABI wiring remain
 before production activation; this cannot supervise a double-forking daemon or
 recover children after a supervisor crash.
+
+### FreeBSD deployment preflight
+
+`PrepareNtpdDeployment` retains a checked executable descriptor and dedicated
+directory descriptor, using the common `OpenTrustedDirectory` and
+`OpenTrustedExecutable` helpers. Every component is opened without following
+symlinks. Ownership, regular-file type, link count and write/special-mode bits
+are checked. Production selects `/usr/sbin/ntpd`, owner 0, and disallows temporary
+ancestors; scratch tests explicitly permit sticky system temporary ancestors,
+never a writable dedicated leaf. Embedded NUL and non-normalized paths fail
+before native pathname truncation. Existing managed configuration, PID and drift
+files receive equivalent file checks; they may be absent before installation.
+
+The returned argv is exactly the binary followed by `-n -c <root>/managed.conf
+-p <root>/ntpd.pid -f <root>/ntpd.drift`. No caller flags or wrapper commands are
+accepted. Use the retained image descriptor with ProcessTimeService instead of
+reopening its pathname; keep the deployment alive while its descriptors are
+borrowed. This validates filesystem trust, not ELF format or daemon identity;
+alternate binaries/owners are explicit development inputs, not production
+allowlisting. The launcher still validates executable format.
+
+Configuration contents must pass the model translator before installation.
+This preflight does not parse include directives or lock against changes by a
+trusted owner. Nor does it establish endpoint ownership, clock confinement,
+syntax acceptance, or crash recovery. FreeBSD base ntpd 4.2.8p18 documents `-n`
+as foreground and `-x` as slew, not a no-clock-change mode. Therefore no actual
+ntpd is launched at this checkpoint; live validation needs explicit confinement.
+The existing chrony path checks also now reject embedded NULs rather than
+validating a native truncated pathname. See VALIDATION.md for platform evidence.

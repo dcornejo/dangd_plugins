@@ -174,6 +174,28 @@ acceptance tests. No time daemon, clock, normal service or network configuration
 was changed. Endpoint/deployment trust, confinement and production ABI wiring
 remain unvalidated. The native-only suite is not part of macOS CTest totals.
 
+## 2026-10-12: deployment preflight and path hardening
+
+All 52 local CTest groups pass, including seven new ntpd filesystem tests and
+the expanded seven-test chrony deployment suite. Scratch tests cover retained
+image identity despite pathname replacement, exact foreground argv, symlinks,
+unsafe permissions/hardlinks, special files, invalid paths and output reuse.
+Set-ID rejection is exercised only where the filesystem preserves that mode;
+the macOS sandbox strips the requested set-ID bit. No test binary is executed.
+
+An earlier seven-test ntpd revision passed on both native hosts. Linux later
+passed the updated ntpd suite before its connection dropped; the subsequent
+chrony suite did not complete. The final writable-leaf/trailing-slash hardening
+and chrony embedded-NUL regression are locally verified but await final native
+reruns. Proxmox read-only checks then reported VMs 6101 and 6201 stopped; they
+were not restarted. Do not treat the earlier native runs as final-tree evidence.
+
+Read-only FreeBSD manual/help inspection identified base ntpd 4.2.8p18 and
+confirmed -n foreground, -c config, -p PID, -f drift and -x slew. Help exits
+without daemon activation. No actual NTP configuration was loaded or clock
+changed. Production activation stays closed pending trusted invocation,
+endpoint ownership, clock confinement and live transaction validation.
+
 ## Infrastructure boundary
 
 With explicit approval, a narrow Proxmox INPUT exception now allows only
