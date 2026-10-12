@@ -359,6 +359,34 @@ tests also pass on both platforms after the shared contract extraction.
 These do not run ntpd, and the FreeBSD adapter still refuses actual apply.
 Native service acknowledgement, deployment/process ownership checks, ABI
 action wiring and live daemon tests remain required.
+
+### Native pinned-process exit boundary
+
+`plugins/common/process_descriptor.cc` provides shared Linux pidfd and
+FreeBSD procdesc observation, explicit signaling and bounded stop/exit
+acknowledgement. It uses native syscalls rather than spawning a service CLI or
+signaling a numeric PID. See the
+[FreeBSD process-descriptor manual](https://man.freebsd.org/cgi/man.cgi?query=pdfork&sektion=2)
+and [Linux pidfd_send_signal documentation](https://man7.org/linux/man-pages/man2/pidfd_send_signal.2.html).
+Callers retain and serialize descriptor lifetime; this helper never closes,
+reaps or spawns a process. The caller must separately verify daemon identity,
+configuration and readiness before treating a live process as an active service.
+
+Stop validates the deadline, sends SIGTERM to that descriptor and observes
+exit. Deadline expiry is failure with the descriptor retained, not evidence
+that the process stopped. No automatic SIGKILL escalation occurs; force kill
+is an explicit separate operation. Invalid/ordinary descriptors and unknown
+events fail closed. Linux `/proc/PID` directory descriptors are also refused
+before signaling: Linux accepts them for signals, but their readability does
+not mean process exit. The test harness uses disposable children, including one
+that ignores SIGTERM and remains alive after a 50-ms stop timeout; explicit
+force cleanup affects only the fixture's own child.
+
+Five native child-process tests plus three policy tests pass on Linux and
+FreeBSD; the local unsupported-platform policy tests also pass. No ntpd was
+launched and this helper is not yet wired to the FreeBSD adapter. Dedicated
+launch/readiness, trusted process selection and transaction/ABI integration
+remain necessary before actual apply can be enabled.
 Both adapters then need NMDA operational readback and isolated tests.
 Programmatic daemon or service-manager APIs are required where the platform
 supplies them; a process boundary is acceptable only when no supported API

@@ -13,6 +13,13 @@ failure and rollback tests.
 
 ## Current production findings
 
+RFC 9249 development now additionally has a shared process-descriptor helper
+(`plugins/common/process_descriptor.cc`): Linux pidfd_send_signal and FreeBSD
+pdkill plus bounded native exit observation. It does not spawn commands, signal
+numeric PIDs, adopt services or replace the existing RFC 7317 lifecycle path.
+Disposable-process tests pass on Linux/FreeBSD; ntpd launch/readiness and the
+production RFC 9249 service adapter remain gated.
+
 - `example`: no operating-system mutation and no process creation.
 - `kea`: no process creation. Configuration, status, leases, hosts,
   statistics, and HA operations use Kea's authenticated control socket.

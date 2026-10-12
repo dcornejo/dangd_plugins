@@ -74,6 +74,31 @@ state and retry were tested. Shared chrony behavior remains intact. This is
 native filesystem/transaction evidence with injected services, not ntpd
 service-control, ABI action integration, live daemon rollback or crash recovery.
 
+## 2026-10-12: pinned process exit acknowledgement
+
+The shared common helper uses Linux pidfd_send_signal or FreeBSD pdkill with
+retained descriptors, not numeric-PID signaling or a service CLI. These tests
+launch only disposable child processes; none launch ntpd or adjust a clock.
+
+- Local full CTest: 48/48 groups passed. The three rejection-policy tests
+  compile the unsupported-platform fail-closed implementation on macOS.
+- Linux VM 6101: native child-process tests 5/5 and policy tests 3/3 passed.
+- FreeBSD VM 6201: native child-process tests 5/5 and policy tests 3/3 passed.
+
+Coverage includes live/exit observation, acknowledged SIGTERM, idempotent
+already-exited stop, invalid descriptors (including ordinary/closed files),
+invalid deadlines before mutation, Linux proc-directory descriptor refusal
+before both SIGTERM/SIGKILL, and observation without closing/killing
+the process. A child ignoring SIGTERM remained alive after a bounded 50-ms
+timeout; explicit force cleanup targeted only that fixture-owned descriptor.
+Native test cleanup acknowledged exit and reaped owned children.
+
+This is native process-exit evidence, not daemon readiness, process/configuration
+identity, service adoption, ntpd launch, live NTP or ABI integration evidence.
+The helper is not yet wired into the production FreeBSD adapter. An initial
+Proxmox SSH interruption cleared on an outside-sandbox retry; tests then
+completed normally, with no VM/network/storage changes in this checkpoint.
+
 ## Infrastructure boundary
 
 With explicit approval, a narrow Proxmox INPUT exception now allows only

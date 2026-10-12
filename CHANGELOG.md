@@ -9,6 +9,16 @@ All notable changes to the external dangd plugin collection are recorded here.
 
 ### Changed
 
+- Added a shared native process-descriptor boundary for Linux pidfds and
+  FreeBSD procdescs. Observe/signal the retained process without a shell or
+  numeric-PID race; bounded SIGTERM stop requires observed exit, retains the
+  descriptor on timeout, and never escalates automatically. Ordinary/invalid
+  descriptors, Linux proc-directory pseudo-pidfds, invalid signals and
+  deadlines fail closed. All 48 local test
+  groups passed; Linux/FreeBSD each passed 5 native disposable-child tests and
+  3 rejection-policy tests. No time daemon was started. NTP launch/readiness,
+  deployment identity and FreeBSD adapter wiring remain unfinished.
+
 - Added a FreeBSD base-ntpd single-file service-bracketed transaction using
   real managed-file replacement and retryable compensation. Stop precedes
   installation; activation follows acknowledged replacement. Failures restore
