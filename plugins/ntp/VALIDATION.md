@@ -141,6 +141,22 @@ This is protocol-helper evidence, not live ntpd/chronyd activation or NMDA
 readback evidence. Production service/ABI integration and process/configuration
 ownership checks remain necessary; no real daemon or clock was changed.
 
+## 2026-10-12: readiness-aware service transaction
+
+All 51 local CTest groups pass after rebuilding the development NTP module.
+Eight new service-composition tests also compile with the project warning flags
+and pass on Linux VM 6101 and FreeBSD VM 6201 in their existing scratch trees.
+Injected lifecycles and probes exercise activity without readiness, observed
+stop, unsynchronized replies, start/probe failures, state mismatches and exit
+during a probe. Real disposable files exercise activation-failure restoration
+and pending recovery when restoration readiness fails, followed by an explicit
+successful rollback retry.
+
+No real ntpd/chronyd, host clock or service configuration was changed. This
+verifies composition and compensation, not native deployment/process ownership,
+exclusive endpoint binding, live service activation, production ABI wiring,
+durable crash recovery or NMDA operational state.
+
 ## Infrastructure boundary
 
 With explicit approval, a narrow Proxmox INPUT exception now allows only

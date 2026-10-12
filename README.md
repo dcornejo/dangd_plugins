@@ -147,6 +147,9 @@ only with one another. Packaging does not weaken dangd's duplicate-owner check.
 - NTP development also has a bounded IPv4/IPv6 loopback-only UDP readiness
   helper. Fake-responder tests pass on Linux/FreeBSD; synchronization is a
   separate observation, and real daemon ownership/service wiring remains gated.
+  A readiness-aware service decorator now feeds failed start acknowledgements
+  into the existing reversible file transaction, retaining failed recovery for
+  retry rather than silently replaying activation.
 
 - `ntp` has a pinned, schema-validated RFC 9249
   `ietf-ntp@2022-07-05` foundation, a side-effect-free configuration parser and

@@ -172,6 +172,7 @@ add_library(dangd_ntp_plugin MODULE
   plugins/ntp/src/chrony_files.cc plugins/ntp/src/managed_file.cc
   plugins/ntp/src/chrony_config.cc
   plugins/ntp/src/ntp_readiness.cc
+  plugins/ntp/src/ready_time_service.cc
   plugins/ntp/src/freebsd/ntpd_config.cc
   plugins/ntp/src/freebsd/ntpd_transaction.cc
   plugins/ntp/src/ntp_adapter.cc
@@ -571,6 +572,14 @@ if(BUILD_TESTING)
   target_link_libraries(ntp_ntpd_transaction_test PRIVATE GTest::gtest_main)
   target_compile_options(ntp_ntpd_transaction_test PRIVATE -Wall -Wextra -Wpedantic -Wconversion -Wshadow)
   add_test(NAME rfc9249_ntpd_service_transaction COMMAND ntp_ntpd_transaction_test)
+  add_executable(ntp_ready_time_service_test tests/ntp_ready_time_service_test.cc
+    plugins/ntp/src/ready_time_service.cc plugins/ntp/src/ntp_readiness.cc
+    plugins/ntp/src/freebsd/ntpd_transaction.cc plugins/ntp/src/managed_file.cc)
+  target_compile_features(ntp_ready_time_service_test PRIVATE cxx_std_20)
+  target_include_directories(ntp_ready_time_service_test PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
+  target_link_libraries(ntp_ready_time_service_test PRIVATE GTest::gtest_main)
+  target_compile_options(ntp_ready_time_service_test PRIVATE -Wall -Wextra -Wpedantic -Wconversion -Wshadow)
+  add_test(NAME rfc9249_readiness_transaction_acknowledgement COMMAND ntp_ready_time_service_test)
   add_executable(process_descriptor_policy_test tests/process_descriptor_policy_test.cc
     plugins/common/process_descriptor.cc)
   target_compile_features(process_descriptor_policy_test PRIVATE cxx_std_20)

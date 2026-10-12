@@ -9,6 +9,14 @@ All notable changes to the external dangd plugin collection are recorded here.
 
 ### Changed
 
+- Added ReadyTimeService to compose observed lifecycle control with local NTP
+  readiness. Start requires response plus final activity; stop and initial
+  capture do not depend on readiness. Failed probes propagate to ntpd file
+  compensation without implicit restart; restoration failures retain explicit
+  retry checkpoints. All 51 local groups and eight injected-lifecycle/probe
+  tests on each Linux/FreeBSD host pass, including real scratch-file rollback.
+  Trusted native lifecycle selection and production ABI activation remain gated.
+
 - Added direct, bounded loopback NTPv4 readiness without subprocesses, DNS or
   clock mutation. Correlate replies and fail closed on malformed/oversized,
   kiss-of-death or mismatched packets; distinguish responding from synchronized.

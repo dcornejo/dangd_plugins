@@ -449,3 +449,23 @@ configuration it loaded. Production service/transaction wiring remains closed.
 Five fake-responder tests pass locally and natively on Linux and FreeBSD,
 covering IPv4/IPv6, synchronization distinction, nine malformed-response cases,
 silence and input refusal. No real time daemon was used in this checkpoint.
+
+### Readiness-aware transaction acknowledgement
+
+`ReadyTimeService` wraps an independently trusted `TimeService` lifecycle.
+Use it as the service supplied to `NtpdTransaction`: starting now requires
+observed activity, a successful local probe, and a final activity observation.
+Unsynchronized but responding is acceptable. Stop requires observed inactivity
+and never depends on UDP. `Active` reports lifecycle activity only so capture
+can preserve the original state even when the old daemon is unready.
+
+A failed probe does not implicitly stop or relaunch anything. It reports
+failure to the transaction, which acknowledges stop, restores the original
+file and restarts only if originally active. If readiness fails during that
+restoration, the recovery checkpoint remains pending for explicit retry.
+Eight injected-lifecycle/probe tests include real scratch-file restoration,
+failed restoration retries, and an exit during the probe. They do not validate
+a real ntpd lifecycle. This wrapper must not be used with a guessed endpoint:
+exclusive endpoint ownership and trusted native process/service selection are
+still required. Production adapter/ABI wiring, durable crash recovery and
+operational readback remain gated; dangd acquires no NTP-specific awareness.
