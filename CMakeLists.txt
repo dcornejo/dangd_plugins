@@ -173,6 +173,9 @@ add_library(dangd_ntp_plugin MODULE
   plugins/ntp/src/chrony_config.cc
   plugins/ntp/src/ntp_readiness.cc
   plugins/ntp/src/ready_time_service.cc
+  plugins/ntp/src/process_time_service.cc
+  plugins/common/process_launch.cc plugins/common/process_descriptor.cc
+  plugins/common/process_release.cc
   plugins/ntp/src/freebsd/ntpd_config.cc
   plugins/ntp/src/freebsd/ntpd_transaction.cc
   plugins/ntp/src/ntp_adapter.cc
@@ -605,6 +608,16 @@ if(BUILD_TESTING)
     target_link_libraries(process_launch_test PRIVATE GTest::gtest_main)
     target_compile_options(process_launch_test PRIVATE -Wall -Wextra -Wpedantic -Wconversion -Wshadow)
     add_dependencies(process_launch_test process_launch_fixture)
+    add_executable(ntp_process_time_service_test tests/ntp_process_time_service_test.cc
+      plugins/ntp/src/process_time_service.cc plugins/common/process_launch.cc
+      plugins/common/process_descriptor.cc plugins/common/process_release.cc)
+    target_compile_features(ntp_process_time_service_test PRIVATE cxx_std_20)
+    target_include_directories(ntp_process_time_service_test PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
+    target_link_libraries(ntp_process_time_service_test PRIVATE GTest::gtest_main)
+    target_compile_options(ntp_process_time_service_test PRIVATE -Wall -Wextra -Wpedantic -Wconversion -Wshadow)
+    add_dependencies(ntp_process_time_service_test process_launch_fixture)
+    add_test(NAME rfc9249_owned_process_lifecycle COMMAND "${CMAKE_COMMAND}" -E env
+      "DANG_TEST_PROCESS_FIXTURE=$<TARGET_FILE:process_launch_fixture>" "$<TARGET_FILE:ntp_process_time_service_test>")
     add_test(NAME native_process_launch_contract COMMAND "${CMAKE_COMMAND}" -E env
       "DANG_TEST_PROCESS_FIXTURE=$<TARGET_FILE:process_launch_fixture>" "$<TARGET_FILE:process_launch_test>")
     add_executable(process_descriptor_test tests/process_descriptor_test.cc

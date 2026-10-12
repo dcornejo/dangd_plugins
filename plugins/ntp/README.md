@@ -469,3 +469,33 @@ a real ntpd lifecycle. This wrapper must not be used with a guessed endpoint:
 exclusive endpoint ownership and trusted native process/service selection are
 still required. Production adapter/ABI wiring, durable crash recovery and
 operational readback remain gated; dangd acquires no NTP-specific awareness.
+
+### Owned foreground process lifecycle
+
+`ProcessTimeService` implements lifecycle activity using the exact child
+created by the pinned executable launcher. Supply a separately trusted,
+borrowed executable descriptor, fixed foreground arguments and an initially
+empty caller-owned child record. Existing host daemons and populated records
+are not adopted. The record and executable must outlive the service; serialize
+all calls, external reaping and descriptor access.
+
+Compose this lifecycle with `ReadyTimeService`, then pass that decorator to
+`NtpdTransaction`. Process start alone acknowledges exec/existence, not NTP
+readiness. Failed exec and unexpected exit block another launch until explicit
+stop recovery. Repeated successful start of a live child is idempotent. Stop
+requests SIGTERM, observes exit, then uses shared `ReleaseExitedProcess` to
+reap through Linux `waitid(P_PIDFD)` or FreeBSD 15.1+ `pdwait` and close the
+record. Unsupported release APIs fail closed. Stop timeout retains the child
+authority, without forced kill or duplicate launch. Another reaper/ignored
+SIGCHLD is acceptable only after exit has been observed. Reap errors retain
+the record; a close attempt clears it even on error to avoid retrying a reused
+descriptor number. Destruction never mutates the host: owners must explicitly
+stop/release children, including failed-launch references.
+
+Seven native tests pass on Linux and FreeBSD using a harmless fixture, including
+an ignored-termination timeout, explicit recovery, ignored SIGCHLD, rejected
+adoption, failed exec and non-mutating destruction. No real time daemon is
+launched. Daemon-specific foreground invocation, deployment/endpoint ownership,
+privilege confinement, syntax acceptance and live transaction/ABI wiring remain
+before production activation; this cannot supervise a double-forking daemon or
+recover children after a supervisor crash.

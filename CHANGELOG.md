@@ -9,6 +9,15 @@ All notable changes to the external dangd plugin collection are recorded here.
 
 ### Changed
 
+- Added owned foreground ProcessTimeService over the pinned native launcher,
+  with shared descriptor-based exited-child release. Observe SIGTERM exit
+  before reap/close, retain authority on timeout and require explicit recovery
+  after failed exec or unexpected exit. Never adopt an existing host daemon,
+  force-kill automatically or mutate lifecycle on destruction. All 51 local
+  groups and seven native fixture tests per Linux/FreeBSD host pass, including
+  ignored SIGCHLD and ignored-termination timeout. Production NTP activation,
+  deployment trust, confinement and ABI wiring remain gated.
+
 - Added ReadyTimeService to compose observed lifecycle control with local NTP
   readiness. Start requires response plus final activity; stop and initial
   capture do not depend on readiness. Failed probes propagate to ntpd file

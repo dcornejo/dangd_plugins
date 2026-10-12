@@ -28,6 +28,12 @@ state are sanitized, but executable allowlisting, privilege confinement and
 daemon readiness remain caller responsibilities. Linux/FreeBSD fixture tests
 pass; no ntpd is started and production lifecycle paths are unchanged.
 
+`ProcessTimeService` now composes that launcher with explicit native stop and
+`plugins/common/process_release.cc` descriptor-based reap/close after observed
+exit. It never invokes a service CLI, adopts a host daemon or escalates stop
+automatically. Seven harmless-child tests pass on each Linux/FreeBSD host;
+deployment trust/confinement and actual NTP adapter activation remain gated.
+
 - `example`: no operating-system mutation and no process creation.
 - `kea`: no process creation. Configuration, status, leases, hosts,
   statistics, and HA operations use Kea's authenticated control socket.

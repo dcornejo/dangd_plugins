@@ -150,6 +150,9 @@ only with one another. Packaging does not weaken dangd's duplicate-owner check.
   A readiness-aware service decorator now feeds failed start acknowledgements
   into the existing reversible file transaction, retaining failed recovery for
   retry rather than silently replaying activation.
+  The owned-foreground-process lifecycle now has seven native Linux/FreeBSD
+  fixture tests for explicit start/stop/reap and failure recovery. Trusted daemon
+  invocation, confinement and actual production activation remain unfinished.
 
 - `ntp` has a pinned, schema-validated RFC 9249
   `ietf-ntp@2022-07-05` foundation, a side-effect-free configuration parser and

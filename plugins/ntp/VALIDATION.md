@@ -157,6 +157,23 @@ verifies composition and compensation, not native deployment/process ownership,
 exclusive endpoint binding, live service activation, production ABI wiring,
 durable crash recovery or NMDA operational state.
 
+## 2026-10-12: owned foreground process lifecycle
+
+All 51 local CTest groups pass after rebuilding the development NTP module.
+The native-only owned-process suite compiles with the project warning flags
+and passes all seven tests on Linux VM 6101 and FreeBSD VM 6201, using the
+existing scratch trees and a rebuilt harmless foreground fixture. Start/stop
+and descriptor-based reap permit explicit restart; failed exec and unexpected
+exit require recovery before another launch. Live release/adoption are refused,
+destruction preserves the live reference, ignored SIGCHLD permits exited-child
+cleanup, and a child ignoring SIGTERM times out without implicit force/relaunch.
+The test owner explicitly kills that disposable child, then confirms release.
+
+These are native lifecycle tests, not live NTP activation or configuration
+acceptance tests. No time daemon, clock, normal service or network configuration
+was changed. Endpoint/deployment trust, confinement and production ABI wiring
+remain unvalidated. The native-only suite is not part of macOS CTest totals.
+
 ## Infrastructure boundary
 
 With explicit approval, a narrow Proxmox INPUT exception now allows only
