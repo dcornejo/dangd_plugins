@@ -5,21 +5,9 @@
 #include <string>
 
 #include "plugins/ntp/src/chrony_files.h"
+#include "plugins/ntp/src/time_service.h"
 
 namespace dang::ntp {
-/**
- * Synchronous native service boundary. Success means the requested state was
- * observed after job completion, not merely that a request was enqueued.
- * Failure may have changed state; the transaction must compensate explicitly.
- * Implementations must use bounded waits and supply a diagnostic on failure.
- */
-class ChronyService {
- public:
-  virtual ~ChronyService() = default;
-  virtual bool Active(bool* active, std::string* error) = 0;
-  virtual bool SetActive(bool active, std::string* error) = 0;
-};
-
 /**
  * Service-bracketed chrony configuration transaction, independent of systemd.
  *
@@ -33,7 +21,7 @@ class ChronyService {
  */
 class ChronyTransaction {
  public:
-  explicit ChronyTransaction(ChronyService& service, int (*sync)(int) = nullptr)
+  explicit ChronyTransaction(TimeService& service, int (*sync)(int) = nullptr)
       : service_(service), files_(sync) {}
   bool Capture(const std::string& fragment_path, const std::string& key_path,
                std::string* error);
@@ -59,7 +47,7 @@ class ChronyTransaction {
   };
   bool Compensate(std::string* error);
   bool Abort(const std::string& failure, std::string* error);
-  ChronyService& service_;
+  TimeService& service_;
   ChronyFiles files_;
   State state_ = State::kNew;
   bool initially_active_ = false;

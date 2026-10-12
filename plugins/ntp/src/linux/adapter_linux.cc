@@ -20,7 +20,7 @@
 namespace dang::ntp {
 namespace {
 /** Dedicated live-test wrapper preflight runs before service capture/stop. */
-class WrapperService final : public ChronyService {
+class WrapperService final : public TimeService {
  public:
   explicit WrapperService(std::string root)
       : root_(std::move(root)), service_("dangd-ntp-live-test.service") {}

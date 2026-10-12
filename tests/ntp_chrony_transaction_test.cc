@@ -15,7 +15,7 @@
 
 namespace dang::ntp {
 namespace {
-class FakeService final : public ChronyService {
+class FakeService final : public TimeService {
  public:
   bool active = true;
   unsigned calls = 0;

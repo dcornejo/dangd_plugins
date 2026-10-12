@@ -8,7 +8,7 @@ namespace dang::ntp {
 /** Compose ordered ABI actions with an explicit service and trusted file pair.
  */
 std::unique_ptr<NativeAdapter> CreateChronyActionAdapter(
-    AdapterDescriptor descriptor, std::unique_ptr<ChronyService> service,
+    AdapterDescriptor descriptor, std::unique_ptr<TimeService> service,
     std::string fragment_path, std::string key_path);
 }  // namespace dang::ntp
 #endif

@@ -9,6 +9,17 @@ All notable changes to the external dangd plugin collection are recorded here.
 
 ### Changed
 
+- Added a FreeBSD base-ntpd single-file service-bracketed transaction using
+  real managed-file replacement and retryable compensation. Stop precedes
+  installation; activation follows acknowledged replacement. Failures restore
+  bytes/metadata and initial service state, while outside edits or failed file
+  recovery block restart. Removal and staged/replayed-action rules are tested.
+  Extracted the observed-state TimeService contract shared with chrony, without
+  changing dangd's plugin contract or adding daemon awareness there. All 47
+  local test groups passed; native Linux/FreeBSD each passed 12 new ntpd and
+  8 existing chrony transaction tests. Linux adapter/action syntax compile
+  also passed. Actual ntpd lifecycle/action wiring/readback remain closed.
+
 - Fixed FreeBSD ntpd-translator compilation by explicitly including socket
   and IPv6 definition headers rather than relying on Linux/macOS transitive
   includes. After VM 6201's delayed shutdown and successful scoped-API start,

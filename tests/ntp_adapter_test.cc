@@ -18,7 +18,7 @@ namespace dang::ntp {
 namespace {
 AdapterDescriptor Select(Platform platform, std::string_view requested);
 
-class ActionService final : public ChronyService {
+class ActionService final : public TimeService {
  public:
   bool active = false;
   unsigned calls = 0;

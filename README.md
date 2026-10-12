@@ -158,6 +158,8 @@ only with one another. Packaging does not weaken dangd's duplicate-owner check.
   Linux files/services. Ordinary file/service mutation and operational
   readback still fail closed, and
   FreeBSD now has a tested base-ntpd unicast translator with exact semantic
-  refusals wired into validation; native lifecycle/readback are still pending.
+  refusals wired into validation and a service-bracketed single-file
+  compensation coordinator tested on Linux and FreeBSD with injected services.
+  Real ntpd lifecycle/action wiring/readback are still pending.
   It is not installed or packaged yet;
   see `plugins/ntp/README.md`.

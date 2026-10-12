@@ -172,6 +172,7 @@ add_library(dangd_ntp_plugin MODULE
   plugins/ntp/src/chrony_files.cc plugins/ntp/src/managed_file.cc
   plugins/ntp/src/chrony_config.cc
   plugins/ntp/src/freebsd/ntpd_config.cc
+  plugins/ntp/src/freebsd/ntpd_transaction.cc
   plugins/ntp/src/ntp_adapter.cc
   plugins/ntp/src/ntp_config.cc
   plugins/ntp/src/ntp_plugin.cc
@@ -554,6 +555,13 @@ if(BUILD_TESTING)
   target_compile_options(ntp_chrony_transaction_test PRIVATE
     -Wall -Wextra -Wpedantic -Wconversion -Wshadow)
   add_test(NAME rfc9249_chrony_service_transaction COMMAND ntp_chrony_transaction_test)
+  add_executable(ntp_ntpd_transaction_test tests/ntp_ntpd_transaction_test.cc
+    plugins/ntp/src/freebsd/ntpd_transaction.cc plugins/ntp/src/managed_file.cc)
+  target_compile_features(ntp_ntpd_transaction_test PRIVATE cxx_std_20)
+  target_include_directories(ntp_ntpd_transaction_test PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
+  target_link_libraries(ntp_ntpd_transaction_test PRIVATE GTest::gtest_main)
+  target_compile_options(ntp_ntpd_transaction_test PRIVATE -Wall -Wextra -Wpedantic -Wconversion -Wshadow)
+  add_test(NAME rfc9249_ntpd_service_transaction COMMAND ntp_ntpd_transaction_test)
   if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
     add_executable(ntp_systemd_native_test tests/ntp_systemd_native_test.cc
       plugins/common/systemd_unit.cc)

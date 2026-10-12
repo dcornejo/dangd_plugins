@@ -49,6 +49,31 @@ These are now native compiler/test results on both operating systems. No
 ntpd/chronyd activation, time-service configuration or live-daemon rollback
 was performed by this follow-up; those deployment gates remain open.
 
+## 2026-10-12: service-bracketed ntpd compensation
+
+Added `NtpdTransaction` over the shared `TimeService` contract and existing
+POSIX ManagedFile primitive. Tests use disposable files and injected lifecycle
+outcomes, never the host's actual ntpd/chronyd process or clock.
+
+- Local full CTest: 47/47 groups passed, including 14 RFC 9249 groups.
+- Linux VM 6101: new ntpd transaction tests 12/12 passed; existing chrony
+  transaction tests 8/8 passed. The refactored Linux adapter/action sources
+  also passed a strict-warning native syntax-only compile.
+- FreeBSD VM 6201: new ntpd transaction tests 12/12 and existing chrony
+  transaction tests 8/8 passed with native compiler and real filesystem calls.
+
+An initial metadata assertion incorrectly assumed newly created files inherit
+the process's effective group; macOS/FreeBSD can inherit the parent directory
+group. The corrected test compares rollback metadata to the captured original
+stat values, verifying preservation rather than enforcing a platform-specific
+creation policy. The implementation correctly preserved that original group.
+
+Ordering, partial service-state changes on failure, outside-edit refusal,
+removal, absent-file restoration, post-rename fsync failure, retained recovery
+state and retry were tested. Shared chrony behavior remains intact. This is
+native filesystem/transaction evidence with injected services, not ntpd
+service-control, ABI action integration, live daemon rollback or crash recovery.
+
 ## Infrastructure boundary
 
 With explicit approval, a narrow Proxmox INPUT exception now allows only

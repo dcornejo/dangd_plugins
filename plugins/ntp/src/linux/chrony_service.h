@@ -5,10 +5,10 @@
 #include <utility>
 
 #include "plugins/common/systemd_unit.h"
-#include "plugins/ntp/src/chrony_transaction.h"
+#include "plugins/ntp/src/time_service.h"
 namespace dang::ntp {
 /** Observed-state service adapter using native systemd D-Bus calls. */
-class SystemdChronyService final : public ChronyService {
+class SystemdChronyService final : public TimeService {
  public:
   /** Unit override permits disposable-service native tests. */
   explicit SystemdChronyService(std::string unit = "chrony.service")

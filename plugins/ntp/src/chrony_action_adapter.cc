@@ -10,7 +10,7 @@ namespace {
 class ActionAdapter final : public NativeAdapter {
  public:
   ActionAdapter(AdapterDescriptor descriptor,
-                std::unique_ptr<ChronyService> service, std::string fragment,
+                std::unique_ptr<TimeService> service, std::string fragment,
                 std::string keys)
       : fallback_(CreateFailClosedAdapter(std::move(descriptor))),
         service_(std::move(service)),
@@ -98,7 +98,7 @@ class ActionAdapter final : public NativeAdapter {
     return false;
   }
   std::unique_ptr<NativeAdapter> fallback_;
-  std::unique_ptr<ChronyService> service_;
+  std::unique_ptr<TimeService> service_;
   ChronyTransaction transaction_;
   std::string fragment_, keys_;
   ChronyConfigImage image_;
@@ -108,7 +108,7 @@ class ActionAdapter final : public NativeAdapter {
 };
 }  // namespace
 std::unique_ptr<NativeAdapter> CreateChronyActionAdapter(
-    AdapterDescriptor descriptor, std::unique_ptr<ChronyService> service,
+    AdapterDescriptor descriptor, std::unique_ptr<TimeService> service,
     std::string fragment_path, std::string key_path) {
   return std::make_unique<ActionAdapter>(
       std::move(descriptor), std::move(service), std::move(fragment_path),

@@ -20,9 +20,10 @@ namespace dang::ntp {
  * fsync. A rename followed by a durability failure still requires rollback.
  * The owner/group and permission bits of an existing file are restored.
  *
- * This is a per-file primitive, not an atomic transaction across both chrony
- * files. The future adapter must stop chrony, replace keys before its include,
- * compensate both files on failure, and only then restart the service.
+ * Shared by the chrony and base-ntpd coordinators. This is a per-file primitive,
+ * not an atomic multi-file transaction or service lifecycle implementation.
+ * Callers must acknowledge stopped state before changes; chrony additionally
+ * installs keys before its include and compensates the pair before restart.
  */
 class ManagedFile {
  public:

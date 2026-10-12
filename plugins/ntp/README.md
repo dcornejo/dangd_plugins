@@ -10,7 +10,7 @@ translation/preflight tests following the FreeBSD include fix and recovery.
 This directory contains the pinned standards foundation, platform-neutral
 configuration planner, and development-stage loadable target for an eventual
 separately packaged `ietf-ntp@2022-07-05` provider. Native Linux/FreeBSD
-adapters are not implemented yet; installing the current source tree does not
+production activation/readback are not enabled; installing the current source tree does not
 install this target or advertise RFC 9249 support.
 
 RFC 9249 defines a top-level `/ntp` presence container for NTPv4 and NTPv3
@@ -194,7 +194,7 @@ finishes; the helper itself cannot acknowledge service state. The pair remains
 an in-memory compensating transaction, not a crash-recoverable atomic update.
 
 `src/chrony_transaction.cc` now implements the service bracket around this pair.
-The `ChronyService` boundary requires observed state after job completion;
+The shared `TimeService` boundary requires observed state after job completion;
 request acceptance alone is insufficient. Apply acknowledges stopped state,
 changes files, and activates a present configuration. Compensation confirms
 stopped state again (a failed activation may have started the daemon), restores
@@ -330,7 +330,35 @@ that apply and operational publication remain closed. This is not native
 FreeBSD daemon evidence. A separate native FreeBSD build/run now passes the
 six translation/adapter tests and five wrapper-policy tests, as recorded in
 VALIDATION.md; these still do not start ntpd. Ownership/installation, acknowledged lifecycle,
-rollback, native syntax/live tests and deployment selection remain unfinished.
+native service-control wiring, native syntax/live tests and deployment selection remain unfinished.
+
+### FreeBSD service-bracketed transaction
+
+`src/freebsd/ntpd_transaction.cc` now coordinates one managed configuration
+file using the shared `src/time_service.h` observed-state contract. Chrony
+uses the same contract; no daemon-specific interface was added to dangd.
+The caller supplies an already validated translator image and trusted file
+path. Capture records bytes/metadata and initial service activity without
+mutation. Apply acknowledges stop, replaces the file, then acknowledges
+activation. Removing `/ntp` removes the file while leaving the service stopped.
+Stop/install/activate are also available as staged operations for future ABI
+dependency-order integration; skipped or replayed stages are refused.
+
+Failure is not assumed to leave a daemon unchanged. Compensation confirms
+stopped state, restores original bytes/metadata, and restores initial activity.
+Outside file edits and restoration failures block restart; failed recovery
+retains an in-memory checkpoint for retry. Destruction does not mutate files
+or services. Durable worker/host crash recovery is not implemented here, and
+authentication will need ordered multi-file compensation before activation.
+
+Twelve transaction tests pass locally and natively on both Linux and FreeBSD,
+using real disposable files and injected services. They cover ordering,
+partial native outcomes, metadata, absent files, removal, outside edits,
+post-rename durability failure and recovery retries. Eight chrony transaction
+tests also pass on both platforms after the shared contract extraction.
+These do not run ntpd, and the FreeBSD adapter still refuses actual apply.
+Native service acknowledgement, deployment/process ownership checks, ABI
+action wiring and live daemon tests remain required.
 Both adapters then need NMDA operational readback and isolated tests.
 Programmatic daemon or service-manager APIs are required where the platform
 supplies them; a process boundary is acceptable only when no supported API
