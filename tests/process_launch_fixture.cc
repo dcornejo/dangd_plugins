@@ -1,0 +1,35 @@
+// Copyright 2026 David Cornejo
+// SPDX-License-Identifier: Apache-2.0
+/** @file Harmless foreground child verifying the sanitized launch boundary. */
+#include <fcntl.h>
+#include <signal.h>
+#include <sys/stat.h>
+#include <unistd.h>
+#include <cstdlib>
+#include <cstring>
+int main(int argc, char** argv) {
+  if (argc != 2 || argv[1][0] != '/') return 2;
+  if (std::getenv("DANG_LAUNCH_SECRET") || std::getenv("PATH")) return 3;
+  // Include a deliberately inherited high fd in the check, not just 3/4.
+  for (int fd = 3; fd < 512; ++fd)
+    if (fcntl(fd, F_GETFD) >= 0) return 4;
+  struct stat expected{};
+  if (stat("/dev/null", &expected) < 0) return 5;
+  for (int fd = 0; fd < 3; ++fd) {
+    struct stat observed{};
+    if (fstat(fd, &observed) < 0 || observed.st_dev != expected.st_dev ||
+        observed.st_ino != expected.st_ino) return 6;
+  }
+  sigset_t mask;
+  struct sigaction action{};
+  if (sigprocmask(SIG_BLOCK, nullptr, &mask) < 0 || sigismember(&mask, SIGTERM) ||
+      sigaction(SIGTERM, nullptr, &action) < 0 || action.sa_handler != SIG_DFL)
+    return 7;
+  char cwd[8];
+  if (!getcwd(cwd, sizeof(cwd)) || std::strcmp(cwd, "/") != 0) return 8;
+  const int ready = open(argv[1], O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC, 0600);
+  if (ready < 0) return 9;
+  if (write(ready, "ready", 5) != 5) return 10;
+  close(ready);
+  for (;;) pause();
+}

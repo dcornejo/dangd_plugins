@@ -160,6 +160,8 @@ only with one another. Packaging does not weaken dangd's duplicate-owner check.
   FreeBSD now has a tested base-ntpd unicast translator with exact semantic
   refusals wired into validation and a service-bracketed single-file
   compensation coordinator tested on Linux and FreeBSD with injected services.
-  Real ntpd lifecycle/action wiring/readback are still pending.
+  Shared pinned launch/exit APIs are also tested with harmless processes on
+  both platforms, without relying on dangd's child-signal policy. Real ntpd
+  readiness/lifecycle/action wiring/readback are still pending.
   It is not installed or packaged yet;
   see `plugins/ntp/README.md`.

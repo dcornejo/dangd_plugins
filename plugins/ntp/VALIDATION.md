@@ -99,6 +99,34 @@ The helper is not yet wired into the production FreeBSD adapter. An initial
 Proxmox SSH interruption cleared on an outside-sandbox retry; tests then
 completed normally, with no VM/network/storage changes in this checkpoint.
 
+## 2026-10-12: pinned executable startup
+
+Added shared startup from an already-open ELF descriptor with atomic native
+process references: clone3/CLONE_PIDFD on Linux, pdfork on FreeBSD. The harness
+starts only `process_launch_fixture`, not ntpd/chronyd or a shell. A fixture
+readiness marker in a private temporary directory independently confirms that
+the launched application has checked its environment/fds/signals/cwd; this
+marker is a test facility, not a production readiness protocol.
+
+- Local full CTest: 49/49 groups passed (including three launch policy tests).
+- Linux VM 6101: native launch tests 7/7 and launch policy tests 3/3 passed.
+- FreeBSD VM 6201: native launch tests 7/7 and policy tests 3/3 passed.
+
+Tests verified explicit stop after exec, borrowed executable ownership,
+empty environment, no inherited application descriptors (including a high
+non-CLOEXEC fd), /dev/null streams, root cwd, reset ignored/blocked SIGTERM,
+and startup with another allocating parent thread. Ignored parent SIGCHLD
+does not prevent launch, avoiding reliance on a non-contract dangd policy.
+Malformed ELF execution reports errno without secret arguments and retains
+the created child handle. Scripts/set-ID images, invalid argument vectors,
+occupied output references and invalid deadlines are rejected before launch.
+
+These tests do not validate ntpd configuration acceptance, process deployment
+identity, network/NTP readiness, privilege or jail policy, worker-crash recovery,
+daemon adoption or transaction/ABI integration. Execution alone is not an
+acknowledged active TimeService. No host time service, clock, network, VM or
+storage configuration was changed by this checkpoint.
+
 ## Infrastructure boundary
 
 With explicit approval, a narrow Proxmox INPUT exception now allows only

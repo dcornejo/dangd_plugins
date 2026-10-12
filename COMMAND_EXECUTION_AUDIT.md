@@ -20,6 +20,14 @@ numeric PIDs, adopt services or replace the existing RFC 7317 lifecycle path.
 Disposable-process tests pass on Linux/FreeBSD; ntpd launch/readiness and the
 production RFC 9249 service adapter remain gated.
 
+Development also has `plugins/common/process_launch.cc`, which launches a
+caller-validated ELF descriptor via clone3/pdfork and native descriptor-based
+exec rather than a service CLI/shell wrapper. Atomic process references remove
+assumptions about dangd SIGCHLD handling. Environment, inherited fds and signal
+state are sanitized, but executable allowlisting, privilege confinement and
+daemon readiness remain caller responsibilities. Linux/FreeBSD fixture tests
+pass; no ntpd is started and production lifecycle paths are unchanged.
+
 - `example`: no operating-system mutation and no process creation.
 - `kea`: no process creation. Configuration, status, leases, hosts,
   statistics, and HA operations use Kea's authenticated control socket.

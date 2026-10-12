@@ -9,6 +9,17 @@ All notable changes to the external dangd plugin collection are recorded here.
 
 ### Changed
 
+- Added shared descriptor-based ELF startup with atomic Linux clone3 pidfds
+  and FreeBSD pdfork procdescs, bounded exec acknowledgement and retained
+  failure handles. No dangd SIGCHLD default is assumed. Clear environment,
+  close inherited application fds, reset child signal handling/mask and
+  redirect standard streams; refuse scripts/set-ID binaries and invalid argv.
+  Caller still validates deployment trust, privilege policy and readiness.
+  All 49 local groups passed; native Linux/FreeBSD each passed 7 fixture-launch
+  and 3 policy tests, including an allocating parent thread and ignored SIGCHLD.
+  No time daemon/clock was changed. Actual ntpd readiness and ABI wiring remain
+  closed; this is execution evidence, not a production activation claim.
+
 - Added a shared native process-descriptor boundary for Linux pidfds and
   FreeBSD procdescs. Observe/signal the retained process without a shell or
   numeric-PID race; bounded SIGTERM stop requires observed exit, retains the

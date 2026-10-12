@@ -387,6 +387,41 @@ FreeBSD; the local unsupported-platform policy tests also pass. No ntpd was
 launched and this helper is not yet wired to the FreeBSD adapter. Dedicated
 launch/readiness, trusted process selection and transaction/ABI integration
 remain necessary before actual apply can be enabled.
+
+### Pinned executable startup
+
+`plugins/common/process_launch.cc` adds shared direct startup from an open,
+caller-validated ELF executable descriptor. Linux uses atomic
+[`clone3(CLONE_PIDFD)`](https://man7.org/linux/man-pages/man2/clone.2.html)
+and FreeBSD uses `pdfork`, so startup does not rely on dangd's SIGCHLD or
+child-reaping policy. No numeric-PID signaling or service CLI is involved.
+Fixed arguments are bounded and NUL-free; scripts and set-ID files are
+refused. The caller still supplies the executable allowlist, owner/path/argv
+validation, privilege/namespace policy and application readiness checks.
+
+The child receives an empty environment, `/` as cwd and `/dev/null` on
+standard streams. Inherited application descriptors are closed, lifecycle
+signals are reset and the mask is cleared. Parent thread signal masks are
+restored after child creation. Child setup performs no allocation or C++
+destruction before descriptor-based exec; an errno-only handshake reports
+failure without arguments. Execution acknowledgement uses a bounded wait;
+preparatory file/fork syscalls may still incur kernel I/O delay. See
+[FreeBSD fexecve](https://man.freebsd.org/execve%282%29) and
+[Linux fexecve](https://man7.org/linux/man-pages/man3/fexecve.3.html).
+
+Success means execution and observed process existence, not accepted NTP
+configuration or readiness. A created child reference is retained even on
+failure for explicit stop/close/reap; timeout never automatically kills or
+relaunches it. This is not a privilege sandbox, daemon adoption or recovery
+after a supervisor crash. Linux requires clone3, execveat and close_range;
+unsupported/filtered kernels fail closed, without a PID-based fallback.
+
+Seven native tests and three policy tests pass on each of Linux and FreeBSD,
+using only a harmless fixture executable. The tests cover execution/stop,
+environment/fd/signal isolation, ignored SIGCHLD, an allocating parent thread,
+secret-free exec failure, malformed arguments and script/set-ID refusal.
+No ntpd or host clock was touched. Daemon-specific deployment validation,
+readiness and TimeService/transaction/ABI integration remain before actual apply.
 Both adapters then need NMDA operational readback and isolated tests.
 Programmatic daemon or service-manager APIs are required where the platform
 supplies them; a process boundary is acceptable only when no supported API
