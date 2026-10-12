@@ -9,6 +9,15 @@ All notable changes to the external dangd plugin collection are recorded here.
 
 ### Changed
 
+- Confined disposable chrony PID, drift, log and command-socket paths to fixed
+  children of the managed-fragment directory. Reject duplicate infrastructure
+  directives, traversal, sibling directories and managed-input collisions;
+  diagnostics do not expose rejected arguments. Production activation remains
+  closed. All 12 portable RFC 9249 test groups pass. Native Linux/FreeBSD
+  revalidation of this change is pending: both development SSH hosts timed out,
+  including retries outside the sandbox; lab management SSH through pve also
+  timed out. No host services were changed during this validation attempt.
+
 - Added and natively validated structured service-policy checks for
   auxiliary commands, drop-ins, environment configuration, filesystem remaps,
   extended command flags, identity/restart policy and clock-isolation settings.

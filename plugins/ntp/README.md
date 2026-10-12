@@ -236,6 +236,13 @@ reverse callbacks. The failure unit proves compensation after failed activation.
 Linux ran both successfully. This uses disposable systemd units, not chronyd,
 and does not prove daemon configuration acceptance or clock-state fidelity.
 
+Disposable wrappers must keep PID, drift, log and command-socket paths at the
+fixed `chronyd.pid`, `chronyd.drift`, `logs` and `chronyd.sock` children of the
+managed-fragment directory. Traversal, sibling directories, managed-input
+collisions and repeated infrastructure directives are rejected without
+echoing arguments. This lexical policy does not eliminate races with
+privileged concurrent filesystem changes.
+
 `src/chrony_preflight.cc` now checks the text ownership boundary of a dedicated
 wrapper: exactly one literal managed include, known infrastructure directives,
 and no unmanaged time sources, keys, listener/local-clock policy, source

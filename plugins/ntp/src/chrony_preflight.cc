@@ -5,12 +5,15 @@
 
 #include <algorithm>
 #include <cctype>
+#include <filesystem>
 #include <set>
 #include <sstream>
 namespace dang::ntp {
 bool ValidateChronyWrapper(std::string_view text, std::string_view fragment,
                            bool isolated_test, std::string* error) {
   unsigned includes = 0;
+  std::set<std::string> infrastructure_seen;
+  const auto root = std::filesystem::path(fragment).parent_path();
   std::istringstream input{std::string(text)};
   std::string line;
   unsigned number = 0;
@@ -36,7 +39,20 @@ bool ValidateChronyWrapper(std::string_view text, std::string_view fragment,
     if (directive == "include" && single && value == fragment &&
         value.find_first_of("*?[") == std::string::npos && ++includes == 1)
       continue;
-    if (infrastructure && single && value.front() == '/') continue;
+    if (infrastructure && single && value.front() == '/') {
+      // A clock-isolated daemon can still overwrite a production drift/PID
+      // file or bind a production command socket. Never let the disposable
+      // wrapper escape its own namespace or target managed input files.
+      const char* filename = directive == "pidfile" ? "chronyd.pid" :
+                             directive == "driftfile" ? "chronyd.drift" :
+                             directive == "logdir" ? "logs" : "chronyd.sock";
+      const bool test_path = root.is_absolute() &&
+                             root.lexically_normal() == root &&
+                             value == (root / filename).string();
+      if ((!isolated_test || test_path) &&
+          infrastructure_seen.insert(directive).second)
+        continue;
+    }
     if (directive == "cmdport" && single && value == "0") continue;
     if (loopback) continue;
     // Never echo full directive arguments: an unknown directive may carry
