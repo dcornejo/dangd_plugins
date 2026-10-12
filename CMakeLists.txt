@@ -540,6 +540,18 @@ if(BUILD_TESTING)
   target_compile_options(ntp_ntpd_deployment_test PRIVATE -Wall -Wextra -Wpedantic -Wconversion -Wshadow)
   add_test(NAME rfc9249_ntpd_deployment_trust COMMAND ntp_ntpd_deployment_test)
   if(CMAKE_SYSTEM_NAME STREQUAL "FreeBSD")
+    # Explicit root-only live test: private VNET, denied clock grants; not CTest.
+    add_executable(ntp_ntpd_vnet_native_test tests/ntp_ntpd_vnet_native_test.cc
+      plugins/common/process_launch.cc plugins/common/process_descriptor.cc
+      plugins/common/process_release.cc plugins/common/trusted_path.cc
+      plugins/ntp/src/process_time_service.cc plugins/ntp/src/ready_time_service.cc
+      plugins/ntp/src/ntp_readiness.cc plugins/ntp/src/managed_file.cc
+      plugins/ntp/src/freebsd/ntpd_config.cc plugins/ntp/src/freebsd/ntpd_deployment.cc
+      plugins/ntp/src/freebsd/ntpd_transaction.cc)
+    target_compile_features(ntp_ntpd_vnet_native_test PRIVATE cxx_std_20)
+    target_include_directories(ntp_ntpd_vnet_native_test PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
+    target_link_libraries(ntp_ntpd_vnet_native_test PRIVATE pthread)
+    target_compile_options(ntp_ntpd_vnet_native_test PRIVATE -Wall -Wextra -Wpedantic -Wconversion -Wshadow)
     add_executable(process_clock_jail_native_test tests/process_clock_jail_native_test.cc
       plugins/ntp/src/process_time_service.cc plugins/common/process_launch.cc
       plugins/common/process_descriptor.cc plugins/common/process_release.cc)

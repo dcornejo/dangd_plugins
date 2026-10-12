@@ -9,6 +9,17 @@ All notable changes to the external dangd plugin collection are recorded here.
 
 ### Changed
 
+- Added explicit FreeBSD live base-ntpd transaction testing in an owned private
+  loopback-only VNET with denied clock grants. Actual apply/rollback, metadata
+  restoration, failed-start compensation, pending recovery retry and config
+  removal/restoration pass; owned processes and jail are cleaned. Native testing
+  exposed base ntpd's LI=3/stratum=0/INIT startup reply: allow that exact status
+  only as responding/unsynchronized, retaining all correlation/timestamp/length
+  checks and rejection of RATE/DENY/RSTR/unknown codes. All 52 local groups and
+  five expanded readiness tests per Linux/FreeBSD host pass, including seventeen
+  malformed/rejection variants. No management interface changed; daemon clock
+  adjustments were denied. Production ABI/NMDA and Linux/IPv6 live gates remain.
+
 - Added optional clock-denied FreeBSD jail confinement to the shared launcher
   and ProcessTimeService. Retain a jail descriptor, require both clock grants
   off before fork, attach/recheck that object before exec and close authority

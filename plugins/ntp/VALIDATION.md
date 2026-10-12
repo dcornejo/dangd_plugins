@@ -250,6 +250,41 @@ An external privileged owner can still change permissions later and must keep
 both clock grants denied throughout the child's lifetime. Actual ntpd isolated
 endpoint readiness, live transactions and production activation remain untested.
 
+## 2026-10-12: live base ntpd transaction in private VNET
+
+The explicit FreeBSD harness compiles with project warning flags and passes
+against actual base ntpd 4.2.8p18-a on VM 6201. It creates its own clock-denied
+VNET jail with no NIC/LAN/default route, verifies only lo0 exists, and uses
+ioctls to configure that jail's loopback. A test-only config envelope restricts
+ntpd to 127.0.0.1; readiness helpers attach to the same retained jail object.
+Only root-owned scratch config/PID/drift/helper files are created. The jail
+shares filesystem root for base binaries/libraries, so is not a full sandbox.
+ntpd writes guest syslog and logs attempted ntp_adjtime calls as permission-denied.
+
+Recorded final results:
+
+- Actual NTP response: leap=3, wire stratum=0, synchronized=false (INIT).
+- Translator-validated loopback server addition: real stop/install/start passes.
+- Rollback restores original bytes, 0640 mode/root owner and endpoint readiness.
+- Injected post-start readiness failure compensates actual process/file changes.
+- Failed restoration readiness retains pending recovery; explicit retry succeeds.
+- Config removal remains stopped; rollback restores image/activity/readiness.
+- Owned daemon/helpers stop and reap; jail removal succeeds and jls lists none.
+
+The first run exposed base ntpd's INIT encoding, refused by the original
+stratum-zero policy. The revised probe accepts only LI=3/stratum=0/refid=INIT
+as endpoint responsiveness, never usable time. RATE/DENY/RSTR/unknown codes,
+wrong LI and malformed INIT still fail closed. All 52 local groups pass;
+five expanded readiness tests on each Linux/FreeBSD host cover seventeen
+malformed/rejection variants alongside valid unsynchronized INIT. Native
+sources/binaries remain in the scratch trees for retest; owned live-test files
+and jail were cleaned. Management interfaces and normal time services were
+not modified; both clock grants stayed denied throughout real daemon execution.
+
+This is FreeBSD IPv4 isolated process/file/readiness evidence, not production
+ABI loading, Linux/IPv6 live activation, synchronization/accuracy, actual daemon
+semantic/NMDA readback, full model support or durable crash recovery.
+
 ## Infrastructure boundary
 
 With explicit approval, a narrow Proxmox INPUT exception now allows only

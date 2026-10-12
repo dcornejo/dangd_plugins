@@ -61,6 +61,24 @@ class Endpoint {
         case 10: size = 80; break;
         case 11: reply[0] |= 0xc0; break;
         case 12: reply[1] = 16; break;
+        case 13: reply[0] |= 0xc0; reply[1] = 0;
+          std::copy_n("INIT", 4, reply.begin() + 12); break;
+        case 14: reply[1] = 0;
+          std::copy_n("INIT", 4, reply.begin() + 12); break;
+        case 15: reply[0] |= 0xc0; reply[1] = 0;
+          std::copy_n("RATE", 4, reply.begin() + 12); break;
+        case 16: reply[0] |= 0xc0; reply[1] = 0;
+          std::copy_n("DENY", 4, reply.begin() + 12); break;
+        case 17: reply[0] |= 0xc0; reply[1] = 0;
+          std::copy_n("RSTR", 4, reply.begin() + 12); break;
+        case 18: reply[0] |= 0xc0; reply[1] = 0; reply[24] ^= 1;
+          std::copy_n("INIT", 4, reply.begin() + 12); break;
+        case 19: reply[0] |= 0xc0; reply[1] = 0; reply[32] = 0;
+          std::copy_n("INIT", 4, reply.begin() + 12); break;
+        case 20: reply[0] |= 0xc0; reply[1] = 0; reply[40] = 0;
+          std::copy_n("INIT", 4, reply.begin() + 12); break;
+        case 21: reply[0] |= 0xc0; reply[1] = 0; size = 80;
+          std::copy_n("INIT", 4, reply.begin() + 12); break;
         default: break;
       }
       (void)sendto(fd, reply.data(), size, 0,
@@ -72,7 +90,7 @@ class Endpoint {
   std::thread worker;
 };
 TEST(NtpReadiness, ValidReplyAndSynchronizationAreDistinct) {
-  for (const int variant : {0, 1, 11, 12}) {
+  for (const int variant : {0, 1, 11, 12, 13}) {
     Endpoint endpoint;
     ASSERT_NE(endpoint.port, 0);
     endpoint.Reply(variant);
@@ -81,7 +99,7 @@ TEST(NtpReadiness, ValidReplyAndSynchronizationAreDistinct) {
     ASSERT_TRUE(dang::ntp::ProbeLocalNtp("127.0.0.1", endpoint.port, 500ms, &result, &error)) << error;
     EXPECT_EQ(result.synchronized, variant == 0);
     EXPECT_TRUE(error.empty());
-    EXPECT_EQ(result.stratum, variant == 1 || variant == 12 ? 16U : 8U);
+    EXPECT_EQ(result.stratum, variant == 13 ? 0U : (variant == 1 || variant == 12 ? 16U : 8U));
   }
 }
 TEST(NtpReadiness, IPv6Loopback) {
@@ -94,7 +112,7 @@ TEST(NtpReadiness, IPv6Loopback) {
   EXPECT_TRUE(result.synchronized);
 }
 TEST(NtpReadiness, MalformedAndUncorrelatedRepliesFailClosed) {
-  for (int variant = 2; variant <= 10; ++variant) {
+  for (const int variant : {2,3,4,5,6,7,8,9,10,14,15,16,17,18,19,20,21}) {
     SCOPED_TRACE(variant);
     Endpoint endpoint;
     ASSERT_NE(endpoint.port, 0);

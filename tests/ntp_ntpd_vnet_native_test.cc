@@ -1,0 +1,266 @@
+// Copyright 2026 David Cornejo
+// SPDX-License-Identifier: Apache-2.0
+/** @file Explicit FreeBSD live ntpd transaction in a clock-denied private VNET.
+ * No physical/management interface is moved or configured. Only the test jail's
+ * lo0 receives an address. The jail shares filesystem root solely to use base
+ * ntpd and its libraries; all daemon files live in one root-owned scratch tree.
+ * This is endpoint/clock isolation evidence, not a complete filesystem sandbox,
+ * production ABI integration, synchronization, config readback or crash recovery.
+ */
+#include <sys/param.h>
+#include <sys/jail.h>
+#include <sys/uio.h>
+#include <sys/socket.h>
+#include <sys/ioctl.h>
+#include <sys/sysctl.h>
+#include <sys/stat.h>
+#include <net/if.h>
+#include <netinet/in.h>
+#include <netinet/in_var.h>
+#include <arpa/inet.h>
+#include <ifaddrs.h>
+#include <fcntl.h>
+#include <unistd.h>
+#include <filesystem>
+#include <fstream>
+#include <iostream>
+#include <iterator>
+#include <cstring>
+#include <thread>
+#include "plugins/common/process_descriptor.h"
+#include "plugins/common/process_release.h"
+#include "plugins/ntp/src/process_time_service.h"
+#include "plugins/ntp/src/ready_time_service.h"
+#include "plugins/ntp/src/freebsd/ntpd_deployment.h"
+#include "plugins/ntp/src/freebsd/ntpd_transaction.h"
+#include "plugins/ntp/src/freebsd/ntpd_config.h"
+
+namespace {
+using namespace std::chrono_literals;
+bool Jailed() {
+  int jailed = 0; std::size_t length = sizeof(jailed);
+  return sysctlbyname("security.jail.jailed", &jailed, &length, nullptr, 0) == 0 && jailed == 1;
+}
+bool Publish(const std::string& marker, const std::string& value) {
+  // Publish a complete observation atomically. A mere open() creates a visible
+  // marker before buffered output finishes, racing the parent's stop request.
+  const auto temporary = marker + ".tmp";
+  {
+    std::ofstream output(temporary);
+    output << value;
+    output.close();
+    if (!output) return false;
+  }
+  std::error_code error;
+  std::filesystem::rename(temporary, marker, error);
+  return !error;
+}
+bool Loopback() {
+  // A new VNET must contain only lo0. Refuse any unexpected network interface
+  // before mutation; never configure an interface of a shared/management stack.
+  ifaddrs* interfaces = nullptr;
+  if (getifaddrs(&interfaces) < 0) return false;
+  bool isolated = true;
+  for (auto* item = interfaces; item; item = item->ifa_next)
+    if (std::strcmp(item->ifa_name, "lo0") != 0) isolated = false;
+  freeifaddrs(interfaces);
+  if (!isolated) return false;
+  const int fd = socket(AF_INET, SOCK_DGRAM, 0);
+  if (fd < 0) return false;
+  ifreq flags{}; std::strcpy(flags.ifr_name, "lo0");
+  bool success = ioctl(fd, SIOCGIFFLAGS, &flags) == 0;
+  flags.ifr_flags = static_cast<short>(flags.ifr_flags | IFF_UP);
+  success = success && ioctl(fd, SIOCSIFFLAGS, &flags) == 0;
+  in_aliasreq address{}; std::strcpy(address.ifra_name, "lo0");
+  address.ifra_addr.sin_len = sizeof(sockaddr_in);
+  address.ifra_addr.sin_family = AF_INET;
+  address.ifra_addr.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+  address.ifra_mask.sin_len = sizeof(sockaddr_in);
+  address.ifra_mask.sin_family = AF_INET;
+  address.ifra_mask.sin_addr.s_addr = htonl(0xff000000U);
+  success = success && ioctl(fd, SIOCAIFADDR, &address) == 0;
+  close(fd); return success;
+}
+int Helper(const std::string& mode, const std::string& marker) {
+  if (!Jailed()) return 2;
+  if (mode == "--loopback") {
+    if (!Loopback()) return 1;
+    if (!Publish(marker, "loopback-only")) return 1;
+  } else if (mode == "--probe") {
+    dang::ntp::NtpReadiness response;
+    std::string error;
+    const auto deadline = std::chrono::steady_clock::now() + 6s;
+    bool ready = false;
+    do {
+      ready = dang::ntp::ProbeLocalNtp("127.0.0.1", 123, 250ms, &response, &error);
+      if (!ready) std::this_thread::sleep_for(50ms);
+    } while (!ready && std::chrono::steady_clock::now() < deadline);
+    if (!ready) { std::ofstream(marker + ".error") << error; return 1; }
+    if (!Publish(marker, std::to_string(response.leap_indicator) + " " +
+        std::to_string(response.stratum) + " " + (response.synchronized ? "1" : "0"))) return 1;
+  } else return 2;
+  // Retain the exact helper until the parent acknowledges its marker, then
+  // explicitly stop/reap it. Fast helper exit is not an exec/readiness handshake.
+  for (;;) pause();
+}
+int Create(const std::string& name) {
+  char n[] = "name", path[] = "path", slash[] = "/", persist[] = "persist";
+  char vnet[] = "vnet", a[] = "allow.noadjtime", s[] = "allow.nosettime";
+  int private_stack = JAIL_SYS_NEW;
+  iovec parameters[] = {{n,sizeof(n)}, {const_cast<char*>(name.c_str()),name.size()+1},
+    {path,sizeof(path)}, {slash,sizeof(slash)}, {persist,sizeof(persist)}, {nullptr,0},
+    {vnet,sizeof(vnet)}, {&private_stack,sizeof(private_stack)},
+    {a,sizeof(a)}, {nullptr,0}, {s,sizeof(s)}, {nullptr,0}};
+  const int jid = jail_set(parameters, 12, JAIL_CREATE);
+  if (jid <= 0) return -1;
+  char key[] = "jid"; int queried = jid, observed = -1;
+  iovec check[] = {{key,sizeof(key)}, {&queried,sizeof(queried)},
+                   {vnet,sizeof(vnet)}, {&observed,sizeof(observed)}};
+  if (jail_get(check, 4, 0) < 0 || observed != JAIL_SYS_NEW) {
+    jail_remove(jid); return -1;
+  }
+  return jid;
+}
+struct Owned {
+  int jid = -1, helper_image = -1;
+  dang::native::LaunchedProcess helper, daemon;
+  std::string root;
+  bool Stop(dang::native::LaunchedProcess& child) {
+    if (child.descriptor < 0) return child.pid == -1;
+    std::string error;
+    return dang::native::StopProcessDescriptor(child.descriptor, 3s, &error) &&
+           dang::native::ReleaseExitedProcess(&child, &error);
+  }
+  ~Owned() {
+    // Test-only emergency cleanup, never a production automatic escalation.
+    for (auto* child : {&daemon, &helper}) {
+      if (child->descriptor >= 0) {
+        std::string error;
+        (void)dang::native::SignalProcessDescriptor(child->descriptor, dang::native::ProcessSignal::kKill, &error);
+        (void)dang::native::WaitForProcessDescriptorExit(child->descriptor, 3s, &error);
+        (void)dang::native::ReleaseExitedProcess(child, &error);
+      }
+    }
+    if (jid > 0 && jail_remove(jid) < 0) std::cerr << "owned VNET cleanup failed\n";
+    if (helper_image >= 0) close(helper_image);
+    if (!root.empty()) std::filesystem::remove_all(root);
+  }
+  bool RunHelper(const std::string& executable, const std::string& mode,
+      const std::string& marker, std::chrono::milliseconds timeout, std::string* error) {
+    std::filesystem::remove(marker);  // Exact file in our private scratch tree.
+    std::filesystem::remove(marker + ".error");
+    const auto deadline = std::chrono::steady_clock::now() + timeout;
+    if (!dang::native::LaunchProcessDescriptor(helper_image, {executable, mode, marker},
+                                               3s, &helper, error, jid)) return false;
+    while (!std::filesystem::exists(marker) && std::chrono::steady_clock::now() < deadline) {
+      bool alive = false;
+      if (!dang::native::ProcessDescriptorAlive(helper.descriptor, &alive, error) || !alive) break;
+      std::this_thread::sleep_for(10ms);
+    }
+    const bool observed = std::filesystem::exists(marker);
+    if (!Stop(helper)) { *error = "owned probe helper stop failed"; return false; }
+    if (!observed) {
+      std::ifstream diagnostic(marker + ".error");
+      const std::string detail{std::istreambuf_iterator<char>(diagnostic), std::istreambuf_iterator<char>()};
+      *error = "isolated NTP helper did not acknowledge readiness: " + detail;
+    }
+    return observed;
+  }
+};
+std::string Read(const std::string& path) {
+  std::ifstream input(path);
+  return {std::istreambuf_iterator<char>(input), std::istreambuf_iterator<char>()};
+}
+}
+int main(int argc, char** argv) {
+  if (geteuid() != 0 || argv[0][0] != '/') return 2;
+  if (argc == 3) return Helper(argv[1], argv[2]);
+  if (argc != 1 || Jailed()) return 2;
+  Owned owned;
+  char pattern[] = "/tmp/dang-ntpd-vnet-XXXXXX";
+  const char* root = mkdtemp(pattern);
+  if (!root) return 1;
+  owned.root = root;
+  owned.helper_image = open(argv[0], O_RDONLY | O_CLOEXEC);
+  owned.jid = Create("dang-ntpd-vnet-" + std::to_string(getpid()));
+  if (owned.jid <= 0 || owned.helper_image < 0) return 1;
+  std::string error;
+  if (!owned.RunHelper(argv[0], "--loopback", owned.root + "/loopback", 4s, &error)) {
+    std::cerr << error << '\n'; return 1;
+  }
+  // This policy envelope is test-only, not modeled production configuration.
+  // With no attached NICs/routes and no upstreams, only a same-VNET loopback
+  // query can reach this daemon. Never use -g/-G or enable a jail clock grant.
+  const std::string envelope = "interface ignore all\ninterface listen 127.0.0.1\n"
+      "restrict default ignore\nrestrict 127.0.0.1\ndisable monitor\n";
+  dang::ntp::Config model; model.present = true;
+  std::string fragment, path;
+  if (!dang::ntp::RenderNtpdConfig(model, &fragment, &error, &path)) return 1;
+  const std::string original = envelope + fragment;
+  const std::string config_path = owned.root + "/managed.conf";
+  std::ofstream(config_path) << original;
+  if (chmod(config_path.c_str(), 0640) < 0) return 1;
+  dang::ntp::NtpdDeployment deployment;
+  if (!dang::ntp::PrepareNtpdDeployment("/usr/sbin/ntpd", owned.root, 0, true, &deployment, &error)) {
+    std::cerr << error << '\n'; return 1;
+  }
+  dang::ntp::ProcessTimeService lifecycle(deployment.executable, deployment.arguments,
+                                        owned.daemon, 3s, owned.jid);
+  unsigned failed_probes = 0;
+  auto probe = [&](const std::string&, std::uint16_t, std::chrono::milliseconds timeout,
+                   dang::ntp::NtpReadiness* result, std::string* diagnostic) {
+    if (failed_probes > 0) { --failed_probes; *diagnostic = "injected activation readiness failure"; return false; }
+    const auto marker = owned.root + "/response";
+    if (!owned.RunHelper(argv[0], "--probe", marker, timeout, diagnostic)) return false;
+    std::ifstream input(marker);
+    if (!(input >> result->leap_indicator >> result->stratum >> result->synchronized)) {
+      *diagnostic = "invalid isolated readiness observation"; return false;
+    }
+    return true;
+  };
+  dang::ntp::ReadyTimeService service(lifecycle, "127.0.0.1", 123, 8s, probe);
+  if (!service.SetActive(true, &error)) { std::cerr << error << '\n'; return 1; }
+  std::cout << "PASS: actual base ntpd responds only through private-VNET loopback probe\n";
+  std::cout << "Observed leap/stratum/synchronized: " << Read(owned.root + "/response") << '\n';
+  dang::ntp::UnicastAssociation association;
+  association.address = "127.0.0.2";
+  association.type = "uc-server";
+  model.unicast.push_back(association);
+  if (!dang::ntp::RenderNtpdConfig(model, &fragment, &error, &path)) return 1;
+  const std::string changed = envelope + fragment;
+  dang::ntp::NtpdTransaction transaction(service);
+  if (!transaction.Capture(config_path, &error) || !transaction.Apply(changed, &error) ||
+      Read(config_path) != changed || !transaction.Rollback(&error) || Read(config_path) != original) {
+    std::cerr << error << '\n'; return 1;
+  }
+  struct stat restored{};
+  if (stat(config_path.c_str(), &restored) < 0 || (restored.st_mode & 0777) != 0640 ||
+      restored.st_uid != 0) return 1;
+  std::cout << "PASS: real stop/install/start and rollback restore configuration bytes/readiness\n";
+  dang::ntp::NtpdTransaction rejected(service);
+  if (!rejected.Capture(config_path, &error)) return 1;
+  failed_probes = 1;
+  if (rejected.Apply(changed, &error) || rejected.recovery_pending() || Read(config_path) != original) return 1;
+  bool active = false;
+  if (!service.Active(&active, &error) || !active) return 1;
+  std::cout << "PASS: injected post-start readiness failure compensates real daemon and file\n";
+  dang::ntp::NtpdTransaction pending(service);
+  if (!pending.Capture(config_path, &error)) return 1;
+  failed_probes = 2;  // Forward activation and original-image restart both fail.
+  if (pending.Apply(changed, &error) || !pending.recovery_pending() ||
+      Read(config_path) != original || !pending.Rollback(&error) || pending.recovery_pending()) return 1;
+  std::cout << "PASS: failed recovery readiness retains checkpoint and explicit retry succeeds\n";
+  dang::ntp::NtpdTransaction removed(service);
+  if (!removed.Capture(config_path, &error) || !removed.Apply({}, &error) ||
+      std::filesystem::exists(config_path) || !service.Active(&active, &error) || active ||
+      !removed.Rollback(&error) || Read(config_path) != original ||
+      !service.Active(&active, &error) || !active) return 1;
+  std::cout << "PASS: configuration removal remains stopped, rollback restores image and readiness\n";
+  if (!service.SetActive(false, &error) || !owned.Stop(owned.helper) || jail_remove(owned.jid) < 0) {
+    std::cerr << error << '\n'; return 1;
+  }
+  owned.jid = -1;
+  std::cout << "PASS: owned daemon/helper stopped/reaped and private VNET removed\n"
+               "No management interface or host clock change authorized; clock grants stayed denied\n";
+  return 0;
+}

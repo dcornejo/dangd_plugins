@@ -12,6 +12,7 @@
 #include <algorithm>
 #include <array>
 #include <cerrno>
+#include <cstring>
 
 namespace dang::ntp {
 bool ProbeLocalNtp(const std::string& address, std::uint16_t port,
@@ -76,8 +77,13 @@ bool ProbeLocalNtp(const std::string& address, std::uint16_t port,
     if (received < 0) return fail("local NTP endpoint did not respond");
     if (std::chrono::steady_clock::now() >= deadline)
       return fail("local NTP readiness timed out");
+    // Base ntpd encodes its unsynchronized startup state as stratum 0 / INIT,
+    // with LI=3. It is endpoint responsiveness only, never usable clock data.
+    // Permit precisely that benign status, not RATE/DENY/RSTR or unknown KoDs.
+    const bool initializing = received == 48 && reply[1] == 0 &&
+        (reply[0] >> 6) == 3 && std::memcmp(reply.data() + 12, "INIT", 4) == 0;
     if (received != 48 || (reply[0] & 0x3fU) != 0x24U ||
-        reply[1] == 0 || reply[1] > 16 ||
+        (reply[1] == 0 && !initializing) || reply[1] > 16 ||
         !std::equal(request.begin() + 40, request.end(), reply.begin() + 24) ||
         std::all_of(reply.begin() + 32, reply.begin() + 40,
                     [](unsigned char b) { return b == 0; }) ||

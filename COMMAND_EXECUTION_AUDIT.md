@@ -42,6 +42,11 @@ descriptor, with both clock grants checked before fork and again before exec.
 The native fixture test creates/removes only its own network-disabled jail;
 no service CLI or clock-setting call is used. This is not a general sandbox
 or validation of actual NTP endpoint isolation/production activation.
+The subsequent explicit FreeBSD live harness now creates a private loopback-only
+VNET via native jail APIs/ioctls and runs base ntpd/probes through retained
+executable and jail descriptors. Apply/rollback and recovery tests pass without
+shell wrappers or management-interface changes. Production ABI activation is
+still disabled; the shared-root jail is not a complete filesystem sandbox.
 
 - `example`: no operating-system mutation and no process creation.
 - `kea`: no process creation. Configuration, status, leases, hosts,

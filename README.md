@@ -158,7 +158,10 @@ only with one another. Packaging does not weaken dangd's duplicate-owner check.
   ntpd/chrony path-hardening suites pass on both platforms, and the actual
   FreeBSD base image passes read-only preflight. Live endpoint isolation remains open.
   A shared clock-denied jail launch boundary now passes explicit FreeBSD
-  harmless-fixture tests. Actual daemon/endpoint-isolated activation remains open.
+  harmless-fixture tests; that initial checkpoint did not exercise a time daemon.
+  Later FreeBSD live tests now pass actual base ntpd apply/rollback and recovery
+  in a private loopback-only VNET. INIT startup replies mean responding, not
+  synchronized. Production ABI/NMDA wiring and Linux/IPv6 live tests stay open.
 
 - `ntp` has a pinned, schema-validated RFC 9249
   `ietf-ntp@2022-07-05` foundation, a side-effect-free configuration parser and

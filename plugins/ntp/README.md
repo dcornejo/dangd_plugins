@@ -6,6 +6,8 @@
 See [VALIDATION.md](VALIDATION.md) for the current platform evidence and
 infrastructure limits, including successful Linux and FreeBSD native
 translation/preflight tests following the FreeBSD include fix and recovery.
+The latest FreeBSD checkpoint also exercises real base ntpd apply/rollback
+inside a disposable clock-denied, loopback-only VNET.
 
 This directory contains the pinned standards foundation, platform-neutral
 configuration planner, and development-stage loadable target for an eventual
@@ -329,8 +331,10 @@ adapter on any POSIX build host, exercises translation/refusals and verifies
 that apply and operational publication remain closed. This is not native
 FreeBSD daemon evidence. A separate native FreeBSD build/run now passes the
 six translation/adapter tests and five wrapper-policy tests, as recorded in
-VALIDATION.md; these still do not start ntpd. Ownership/installation, acknowledged lifecycle,
-native service-control wiring, native syntax/live tests and deployment selection remain unfinished.
+VALIDATION.md; that translation checkpoint did not start ntpd. Later isolated
+VNET tests exercise real lifecycle and transaction recovery, described below.
+Production deployment selection, ABI action wiring and operational readback
+remain unfinished.
 
 ### FreeBSD service-bracketed transaction
 
@@ -435,9 +439,12 @@ without a shell.
 1..30000ms deadline; interruptions never extend it and there is no retry or
 clock adjustment. The supported [RFC 5905](https://www.rfc-editor.org/rfc/rfc5905)
 subset is a 48-byte NTPv4 server response with a matching origin timestamp,
-nonzero receive/transmit timestamps and stratum 1..16. The request carries a
+nonzero receive/transmit timestamps and stratum 1..16. A narrow startup exception
+accepts LI=3/stratum=0/refid=INIT as responding but unsynchronized; FreeBSD base
+ntpd uses this encoding before acquiring a source. The request carries a
 current-era transmit timestamp with an unpredictable fraction. Wrong version,
-mode, origin, length, kiss-of-death, or invalid timestamps fail closed; MACs and
+mode, origin, length, rejection kiss-of-death or invalid timestamps fail closed;
+RATE/DENY/RSTR and unknown stratum-zero responses remain refused. MACs and
 extensions are deliberately unsupported by this unauthenticated local probe.
 
 Successful readiness means only that the selected endpoint responded. LI=3 or
@@ -448,7 +455,8 @@ checks; a UDP response cannot establish which process owns the socket or which
 configuration it loaded. Production service/transaction wiring remains closed.
 Five fake-responder tests pass locally and natively on Linux and FreeBSD,
 covering IPv4/IPv6, synchronization distinction, nine malformed-response cases,
-silence and input refusal. No real time daemon was used in this checkpoint.
+silence and input refusal. The original fake-responder checkpoint used no real
+time daemon; the later live VNET checkpoint below validates the INIT exception.
 
 ### Readiness-aware transaction acknowledgement
 
@@ -571,3 +579,37 @@ the fixture and removes the jail. Build that target and run `sudo
 No clock-setting syscall is used. This shared-root test must never be described
 as filesystem confinement or live ntpd readiness evidence; production remains
 disabled pending isolated endpoint and actual daemon transaction tests.
+
+### Live base ntpd in an isolated VNET
+
+FreeBSD's explicit root-only `ntp_ntpd_vnet_native_test` composes the retained
+deployment, clock-denied ProcessTimeService, ReadyTimeService and NtpdTransaction
+against actual `/usr/sbin/ntpd` 4.2.8p18-a. Build that target, then run `sudo
+<absolute-build-path>/ntp_ntpd_vnet_native_test`. It is excluded from normal
+CTest and production installation; all jail/interface control uses native APIs.
+
+The harness creates its own VNET jail, verifies a private stack and configures
+only its lo0 using ioctls. No NIC, LAN attachment or default route is supplied.
+It launches bounded probe helpers in the same jail, preventing a host daemon
+from satisfying readiness. ntpd's test-only policy listens only on 127.0.0.1
+and keeps both clock grants denied. The filesystem root is shared solely for
+base executables/libraries; config/PID/drift and helper files are contained in
+one root-owned private scratch directory. ntpd may write ordinary guest syslog
+messages; its attempted clock adjustments are logged as permission-denied.
+This is not a full filesystem sandbox or a production deployment recipe.
+
+The test applies a translator-validated loopback server association, restarts
+the exact process, rolls back bytes/0640 mode/root ownership and rechecks the
+actual endpoint. It also injects post-start readiness failure, tests failed
+recovery readiness followed by explicit retry, and tests config removal while
+stopped followed by restoration. It stops/reaps owned daemon/helpers, removes
+the jail and cleans its exact scratch tree. The observed startup reply is
+LI=3, wire stratum=0, INIT: responsiveness only, never synchronization or
+clock accuracy. The acceptance is backed by [base ntpd's transmit/startup code](https://github.com/freebsd/freebsd-src/blob/main/contrib/ntp/ntpd/ntp_proto.c),
+and all packet length/version/mode/origin/timestamp checks still apply.
+
+Five expanded readiness tests pass on Linux and FreeBSD, including seventeen
+malformed/rejection variants and the tight INIT exception. All 52 local groups
+pass. Live kernel/endpoint evidence here is FreeBSD IPv4-only; Linux production
+activation, IPv6 live tests, daemon semantic/NMDA readback, authentication,
+broader model coverage, durable recovery and production ABI wiring remain open.

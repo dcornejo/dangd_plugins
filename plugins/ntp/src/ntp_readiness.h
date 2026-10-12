@@ -15,8 +15,11 @@ struct NtpReadiness {
 };
 /** Probe exactly 127.0.0.1 or ::1, with one unauthenticated NTPv4 request.
  * Timeout must be 1..30000ms. Output is cleared on failure. Only the base
- * 48-byte server response is supported; extensions/MACs and kiss-of-death
- * responses fail closed. Malformed or uncorrelated responses also fail closed.
+ * 48-byte server response is supported; extensions/MACs and rejection
+ * kiss-of-death responses fail closed. The sole stratum-zero exception is
+ * LI=3 with INIT reference ID, base ntpd's unsynchronized startup response:
+ * it acknowledges endpoint responsiveness, never usable time/synchronization.
+ * Malformed or uncorrelated responses also fail closed.
  * An unsynchronized response is still endpoint readiness, not synchronization.
  * This does not establish daemon identity, installed configuration, source
  * reachability, or clock accuracy. Pair it with ownership/process checks before
