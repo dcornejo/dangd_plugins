@@ -179,6 +179,7 @@ add_library(dangd_ntp_plugin MODULE
   plugins/common/trusted_path.cc plugins/ntp/src/freebsd/ntpd_deployment.cc
   plugins/ntp/src/freebsd/ntpd_config.cc
   plugins/ntp/src/freebsd/ntpd_transaction.cc
+  plugins/ntp/src/freebsd/ntpd_action_adapter.cc
   plugins/ntp/src/ntp_adapter.cc
   plugins/ntp/src/ntp_config.cc
   plugins/ntp/src/ntp_plugin.cc
@@ -548,9 +549,12 @@ if(BUILD_TESTING)
       plugins/ntp/src/ntp_readiness.cc plugins/ntp/src/managed_file.cc
       plugins/ntp/src/freebsd/ntpd_config.cc plugins/ntp/src/freebsd/ntpd_deployment.cc
       plugins/ntp/src/freebsd/ntpd_transaction.cc)
+    target_sources(ntp_ntpd_vnet_native_test PRIVATE
+      plugins/ntp/src/freebsd/ntpd_action_adapter.cc plugins/ntp/src/freebsd/adapter_freebsd.cc
+      plugins/ntp/src/ntp_adapter.cc plugins/ntp/src/ntp_config.cc)
     target_compile_features(ntp_ntpd_vnet_native_test PRIVATE cxx_std_20)
     target_include_directories(ntp_ntpd_vnet_native_test PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
-    target_link_libraries(ntp_ntpd_vnet_native_test PRIVATE pthread)
+    target_link_libraries(ntp_ntpd_vnet_native_test PRIVATE pthread LibXml2::LibXml2)
     target_compile_options(ntp_ntpd_vnet_native_test PRIVATE -Wall -Wextra -Wpedantic -Wconversion -Wshadow)
     add_executable(process_clock_jail_native_test tests/process_clock_jail_native_test.cc
       plugins/ntp/src/process_time_service.cc plugins/common/process_launch.cc
@@ -612,6 +616,15 @@ if(BUILD_TESTING)
   target_link_libraries(ntp_ntpd_transaction_test PRIVATE GTest::gtest_main)
   target_compile_options(ntp_ntpd_transaction_test PRIVATE -Wall -Wextra -Wpedantic -Wconversion -Wshadow)
   add_test(NAME rfc9249_ntpd_service_transaction COMMAND ntp_ntpd_transaction_test)
+  add_executable(ntp_ntpd_action_adapter_test tests/ntp_ntpd_action_adapter_test.cc
+    plugins/ntp/src/freebsd/ntpd_action_adapter.cc plugins/ntp/src/freebsd/ntpd_transaction.cc
+    plugins/ntp/src/freebsd/ntpd_config.cc plugins/ntp/src/freebsd/adapter_freebsd.cc
+    plugins/ntp/src/ntp_adapter.cc plugins/ntp/src/ntp_config.cc plugins/ntp/src/managed_file.cc)
+  target_compile_features(ntp_ntpd_action_adapter_test PRIVATE cxx_std_20)
+  target_include_directories(ntp_ntpd_action_adapter_test PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
+  target_link_libraries(ntp_ntpd_action_adapter_test PRIVATE LibXml2::LibXml2 GTest::gtest_main)
+  target_compile_options(ntp_ntpd_action_adapter_test PRIVATE -Wall -Wextra -Wpedantic -Wconversion -Wshadow)
+  add_test(NAME rfc9249_ntpd_ordered_action_recovery COMMAND ntp_ntpd_action_adapter_test)
   add_executable(ntp_ready_time_service_test tests/ntp_ready_time_service_test.cc
     plugins/ntp/src/ready_time_service.cc plugins/ntp/src/ntp_readiness.cc
     plugins/ntp/src/freebsd/ntpd_transaction.cc plugins/ntp/src/managed_file.cc)

@@ -613,3 +613,43 @@ malformed/rejection variants and the tight INIT exception. All 52 local groups
 pass. Live kernel/endpoint evidence here is FreeBSD IPv4-only; Linux production
 activation, IPv6 live tests, daemon semantic/NMDA readback, authentication,
 broader model coverage, durable recovery and production ABI wiring remain open.
+
+### Ordered ntpd plugin-action bridge
+
+`CreateNtpdActionAdapter` now supplies the existing `NativeAdapter` contract
+over an explicitly supplied TimeService and trusted managed path. It freezes
+the complete action plan and rendered before/proposed images, captures once,
+acknowledges stop before the file stage, installs the complete proposed image
+once, and starts only at the terminal enable/restart action. Each stable
+caller-owned checkpoint address is bound to its action; skipped/replayed stages,
+changed images and copied/foreign checkpoints are refused. Reverse undo uses
+one shared file/lifecycle compensation and is idempotent per bound checkpoint.
+Failed capture has a recognized no-mutation undo; failed recovery remains
+retryable. The optional fixed native prefix is trusted deployment policy for
+isolated tests, not model XML or translator-validated directives. Embedded NUL
+paths/prefixes and missing lifecycle are refused at construction.
+
+The planner now adds an explicit dependency on the immediately preceding action
+as well as its semantic prerequisites. Both adapters share a single file/service
+transaction, so this total order must be carried by the existing generic plugin
+dependency graph, not inferred from enumeration order or hardcoded in dangd.
+
+The existing chrony action adapter now also freezes rendered images/plan and
+binds checkpoint addresses, preventing a changed candidate image or copied
+checkpoint from reusing captured native authority. Retained key-image buffers
+and temporary comparison key buffers are wiped on release.
+
+Five new ntpd action tests plus the existing adapter regressions cover ordering,
+image binding, checkpoint identity, reverse/idempotent rollback, failed capture,
+partial recovery and removal. The FreeBSD VNET harness additionally drives
+actual ntpd through this bridge, rejects a copied checkpoint, reverses all
+actions and verifies that releasing the adapter leaves the explicitly owned
+deployment active until its owner shuts it down.
+
+This is NativeAdapter action-contract evidence, not a loaded ABI/NETCONF or
+production-factory test. The ordinary FreeBSD factory remains closed: the
+module creates a new adapter per prepared transaction, while daemon authority
+must persist across transactions and operational callbacks. A registered,
+trusted deployment lifetime and native semantic/NMDA queries are still required.
+OperationalXml fails closed rather than returning a configuration mirror; no
+dangd-specific NTP/jail awareness or new host plugin-contract hook was added.

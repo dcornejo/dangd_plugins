@@ -47,6 +47,11 @@ VNET via native jail APIs/ioctls and runs base ntpd/probes through retained
 executable and jail descriptors. Apply/rollback and recovery tests pass without
 shell wrappers or management-interface changes. Production ABI activation is
 still disabled; the shared-root jail is not a complete filesystem sandbox.
+The explicit ordered ntpd action adapter now composes that tested lifecycle
+with the plugin's NativeAdapter action contract, retaining one native before-
+image and exact checkpoint bindings. Chrony also freezes candidate images and
+refuses copied checkpoints. No new command spawning or service CLI is added;
+production deployment lifetime and operational-query wiring remain gated.
 
 - `example`: no operating-system mutation and no process creation.
 - `kea`: no process creation. Configuration, status, leases, hosts,

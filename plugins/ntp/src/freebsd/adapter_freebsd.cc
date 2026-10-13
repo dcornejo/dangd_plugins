@@ -12,9 +12,12 @@
 namespace dang::ntp {
 namespace {
 /** Validate exact native semantics; retain closed lifecycle/readback gates.
- * Installing a file alone cannot acknowledge a configuration change. A later
- * native implementation must bracket installation with verified stop/start,
- * compensate partial failures and retain retryable rollback checkpoints.
+ * The explicit CreateNtpdActionAdapter now implements verified staging and
+ * compensation over a caller-supplied lifecycle, including live isolated tests.
+ * This automatic factory still lacks a registered deployment lifetime, trusted
+ * endpoint selection and operational readback. Never invent a per-transaction
+ * owner for a daemon that must outlive the prepared transaction, or advertise
+ * production readiness merely because the lower-level adapter is tested.
  */
 class NtpdAdapter final : public NativeAdapter {
  public:

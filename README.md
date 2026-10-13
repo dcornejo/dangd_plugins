@@ -162,6 +162,10 @@ only with one another. Packaging does not weaken dangd's duplicate-owner check.
   Later FreeBSD live tests now pass actual base ntpd apply/rollback and recovery
   in a private loopback-only VNET. INIT startup replies mean responding, not
   synchronized. Production ABI/NMDA wiring and Linux/IPv6 live tests stay open.
+  An explicit ordered ntpd NativeAdapter bridge now drives the live VNET test;
+  both ntpd/chrony action adapters freeze native images and own checkpoint
+  bindings. Persistent deployment registration and operational readback remain
+  required before enabling the ordinary platform factory.
 
 - `ntp` has a pinned, schema-validated RFC 9249
   `ietf-ntp@2022-07-05` foundation, a side-effect-free configuration parser and

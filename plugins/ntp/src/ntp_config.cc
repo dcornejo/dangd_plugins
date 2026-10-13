@@ -488,6 +488,15 @@ std::vector<PlannedAction> PlanChanges(const Config& before,
                        : "Enable the NTP service";
     actions.push_back({id, description, activation_dependencies});
   }
+  // Both native adapters stage one shared file transaction. Express its total
+  // order through the public dependency graph, never rely on dangd preserving
+  // enumeration order between otherwise-independent logical deltas.
+  for (std::size_t i = 1; i < actions.size(); ++i) {
+    const auto& previous = actions[i-1].id;
+    auto& dependencies = actions[i].dependencies;
+    if (std::find(dependencies.begin(), dependencies.end(), previous) == dependencies.end())
+      dependencies.push_back(previous);
+  }
   return actions;
 }
 

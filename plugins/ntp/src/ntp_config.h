@@ -90,6 +90,9 @@ struct PlannedAction {
  *
  * Dependencies encode the safety rule that key/access prerequisites precede
  * new associations, while removed associations precede obsolete key removal.
+ * Adjacent actions also carry a dependency edge because current native adapters
+ * share one file/service transaction; no host enumeration-order assumption is
+ * permitted. This uses the existing generic plugin dependency contract.
  */
 [[nodiscard]] std::vector<PlannedAction> PlanChanges(const Config& before,
                                                      const Config& proposed);

@@ -61,10 +61,16 @@ TEST(NtpAdapterTest, RejectsSkippedStepsAndCompensatesSharedActionCheckpoints) {
   EXPECT_TRUE(std::filesystem::exists(root + "/managed.conf"));
   EXPECT_FALSE(adapter->ApplyAction(before, proposed, plan[0], &checkpoints[0],
                                     &error, &path));
+  Config changed = proposed; changed.port = 1124;
+  const auto changed_plan = PlanChanges(before, changed);
+  EXPECT_FALSE(adapter->ApplyAction(before, changed, changed_plan[1], &checkpoints[1], &error, &path));
+  EXPECT_FALSE(observed->active);
   ASSERT_TRUE(adapter->ApplyAction(before, proposed, plan[1], &checkpoints[1],
                                    &error, &path))
       << error;
   EXPECT_TRUE(observed->active);
+  auto copied = checkpoints[1];
+  EXPECT_FALSE(adapter->RollbackAction(before, proposed, plan[1], &copied, &error, &path));
   ASSERT_TRUE(adapter->RollbackAction(before, proposed, plan[1],
                                       &checkpoints[1], &error, &path))
       << error;

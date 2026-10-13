@@ -9,6 +9,19 @@ All notable changes to the external dangd plugin collection are recorded here.
 
 ### Changed
 
+- Added an explicit ordered ntpd NativeAdapter action bridge over supplied
+  lifecycle authority, with serialization expressed as explicit predecessor
+  edges in the existing generic plugin dependency graph, not a host assumption.
+  The bridge freezes rendered images/plan, captures once, stages
+  stop/install/activate, binds stable checkpoint addresses and preserves
+  reverse/idempotent rollback and failed-action recovery. Hardened the existing
+  chrony adapter against changed candidate images and copied checkpoints,
+  including recognized no-mutation undo after failed capture. All 53 local
+  groups and ten standalone action/adapter tests per Linux/FreeBSD host pass.
+  Real FreeBSD VNET ntpd also passes through the action bridge; cleanup verified.
+  Ordinary factory selection and operational XML remain closed pending
+  persistent deployment registration/native queries; no dangd contract changes.
+
 - Added explicit FreeBSD live base-ntpd transaction testing in an owned private
   loopback-only VNET with denied clock grants. Actual apply/rollback, metadata
   restoration, failed-start compensation, pending recovery retry and config

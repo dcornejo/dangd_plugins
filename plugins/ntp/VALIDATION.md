@@ -285,6 +285,40 @@ This is FreeBSD IPv4 isolated process/file/readiness evidence, not production
 ABI loading, Linux/IPv6 live activation, synchronization/accuracy, actual daemon
 semantic/NMDA readback, full model support or durable crash recovery.
 
+## 2026-10-12: ordered NativeAdapter bridge and chrony binding hardening
+
+The full local build and all 53 CTest groups pass. Five new ntpd action tests
+exercise skipped/replayed stages, frozen rendered images/plan, exact checkpoint
+address ownership, reverse/idempotent rollback, partial failure recovery,
+no-mutation failed-capture undo, removal and the closed operational gate.
+Construction rejects null lifecycle and embedded-NUL path/prefix inputs.
+Serialization is now explicit in predecessor edges of the existing generic
+plugin dependency graph. The action suite checks these edges: neither native
+adapter may depend on dangd preserving enumeration order for independent deltas.
+Existing chrony action tests now additionally refuse changed proposal images
+after capture and copied rollback checkpoints; retained/temporary key comparison
+buffers are wiped. Its failed Capture now has a recognized no-mutation undo.
+
+The combined ten-test action/adapter regression executable passes on Linux
+VM 6101 and FreeBSD VM 6201 with project warning flags and real scratch files.
+These standalone tests explicitly link the FreeBSD selection translation unit
+on both hosts and inject lifecycle outcomes; they do not retest Linux systemd
+or loaded-plugin deployment selection. The tests are platform-independent
+contract evidence for ntpd/chrony action composition, not live Linux services.
+
+The explicit FreeBSD VNET live suite now also drives actual ntpd through
+CreateNtpdActionAdapter, rejects a copied checkpoint, undoes in reverse order
+and confirms transaction-adapter release does not stop the externally owned
+deployment. Earlier live compensation/removal tests continue to pass; owned
+daemon/helpers/jail are stopped/reaped/removed and read-only jls lists none.
+
+This tests the NativeAdapter action contract, not ABI/NETCONF-loaded module
+integration. The ordinary platform factory remains closed pending registered
+deployment lifetime/endpoint selection; daemon authority must persist beyond
+one prepared transaction. OperationalXml remains fail-closed rather than
+fabricating a configuration mirror. Native semantic/NMDA queries and production
+activation are still unfinished; no dangd source/host contract changes occur.
+
 ## Infrastructure boundary
 
 With explicit approval, a narrow Proxmox INPUT exception now allows only

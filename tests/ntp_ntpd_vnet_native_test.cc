@@ -34,9 +34,20 @@
 #include "plugins/ntp/src/freebsd/ntpd_deployment.h"
 #include "plugins/ntp/src/freebsd/ntpd_transaction.h"
 #include "plugins/ntp/src/freebsd/ntpd_config.h"
+#include "plugins/ntp/src/freebsd/ntpd_action_adapter.h"
 
 namespace {
 using namespace std::chrono_literals;
+/** Test-owned deployment survives each prepared action adapter. Never transfer
+ * live process authority into a per-transaction object that will be released. */
+class BorrowedService final : public dang::ntp::TimeService {
+ public:
+  explicit BorrowedService(dang::ntp::TimeService& service) : service_(service) {}
+  bool Active(bool* active, std::string* error) override { return service_.Active(active, error); }
+  bool SetActive(bool active, std::string* error) override { return service_.SetActive(active, error); }
+ private:
+  dang::ntp::TimeService& service_;
+};
 bool Jailed() {
   int jailed = 0; std::size_t length = sizeof(jailed);
   return sysctlbyname("security.jail.jailed", &jailed, &length, nullptr, 0) == 0 && jailed == 1;
@@ -256,6 +267,24 @@ int main(int argc, char** argv) {
       !removed.Rollback(&error) || Read(config_path) != original ||
       !service.Active(&active, &error) || !active) return 1;
   std::cout << "PASS: configuration removal remains stopped, rollback restores image and readiness\n";
+  dang::ntp::Config previous; previous.present = true;
+  const auto actions = dang::ntp::PlanChanges(previous, model);
+  std::vector<dang::ntp::AdapterCheckpoint> checkpoints(actions.size());
+  auto adapter = dang::ntp::CreateNtpdActionAdapter({},
+      std::make_unique<BorrowedService>(service), config_path, envelope);
+  for (std::size_t i = 0; i < actions.size(); ++i)
+    if (!adapter->ApplyAction(previous, model, actions[i], &checkpoints[i], &error, &path)) {
+      std::cerr << path << ": " << error << '\n'; return 1;
+    }
+  if (Read(config_path) != changed) return 1;
+  auto copied = checkpoints.back();
+  if (adapter->RollbackAction(previous, model, actions.back(), &copied, &error, &path)) return 1;
+  for (std::size_t i = actions.size(); i > 0; --i)
+    if (!adapter->RollbackAction(previous, model, actions[i-1], &checkpoints[i-1], &error, &path)) return 1;
+  if (Read(config_path) != original) return 1;
+  adapter.reset();
+  if (!service.Active(&active, &error) || !active) return 1;
+  std::cout << "PASS: ordered NativeAdapter actions and owned checkpoints drive real daemon rollback\n";
   if (!service.SetActive(false, &error) || !owned.Stop(owned.helper) || jail_remove(owned.jid) < 0) {
     std::cerr << error << '\n'; return 1;
   }
