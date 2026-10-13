@@ -4,6 +4,11 @@
 #include "plugins/ntp/src/freebsd/ntpd_owned.h"
 #include "plugins/ntp/src/freebsd/ntpd_deployment.h"
 #include "plugins/ntp/src/process_time_service.h"
+#include <unistd.h>
+#if defined(__FreeBSD__)
+#include <sys/types.h>
+#include <sys/sysctl.h>
+#endif
 namespace dang::ntp {
 namespace {
 struct Resources {
@@ -22,11 +27,21 @@ std::shared_ptr<NtpdDeploymentContext> CreateOwnedNtpdContext(
     if (error) *error = text;
     return nullptr;
   };
-  if (!policy.confinement_owner || !policy.probe || policy.process_timeout.count() < 1 ||
-      policy.process_timeout.count() > 30000 || policy.readiness_timeout.count() < 1 ||
-      policy.readiness_timeout.count() > 30000)
-    return fail("ntpd owner requires confinement/probe lifetime and bounded timeouts");
-  if (!native::ValidateClockDeniedJail(policy.clock_jail, error)) return nullptr;
+  if (!ValidateNtpdOwnedPolicy(policy, error)) return nullptr;
+  if (policy.clock_policy == NtpdClockPolicy::kHostClockDiscipline) {
+#if defined(__FreeBSD__)
+    if (geteuid() != 0) return fail("host clock discipline requires root-owned bootstrap");
+    int jailed = -1; std::size_t length = sizeof(jailed);
+    if (sysctlbyname("security.jail.jailed", &jailed, &length, nullptr, 0) != 0 || jailed != 0)
+      return fail("host clock discipline requires an unjailed bootstrap");
+    if (!policy.admit_host_clock(error)) {
+      if (error && error->empty()) *error = "host clock authority admission refused";
+      return nullptr;
+    }
+#else
+    return fail("native ntpd host clock bootstrap requires FreeBSD");
+#endif
+  } else if (!native::ValidateClockDeniedJail(policy.clock_jail, error)) return nullptr;
   auto resources = std::make_shared<Resources>();
   resources->confinement = std::move(policy.confinement_owner);
   if (!PrepareNtpdDeployment("/usr/sbin/ntpd", policy.directory, 0,

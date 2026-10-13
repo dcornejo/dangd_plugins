@@ -182,6 +182,7 @@ add_library(dangd_ntp_plugin MODULE
   plugins/ntp/src/freebsd/ntpd_action_adapter.cc
   plugins/ntp/src/freebsd/ntpd_context.cc
   plugins/ntp/src/freebsd/ntpd_owned.cc
+  plugins/ntp/src/freebsd/ntpd_owned_policy.cc
   plugins/ntp/src/ntp_adapter.cc
   plugins/ntp/src/ntp_config.cc
   plugins/ntp/src/ntp_plugin.cc
@@ -554,6 +555,7 @@ if(BUILD_TESTING)
       plugins/ntp/src/freebsd/ntpd_transaction.cc)
     target_sources(ntp_ntpd_vnet_native_test PRIVATE
       plugins/ntp/src/freebsd/ntpd_owned.cc
+      plugins/ntp/src/freebsd/ntpd_owned_policy.cc
       plugins/ntp/src/ntp_outcome.cc
       plugins/ntp/src/freebsd/ntpd_context.cc
       plugins/ntp/src/freebsd/ntpd_action_adapter.cc plugins/ntp/src/freebsd/adapter_freebsd.cc
@@ -642,6 +644,13 @@ if(BUILD_TESTING)
   target_link_libraries(ntp_outcome_test PRIVATE LibXml2::LibXml2 GTest::gtest_main)
   target_compile_options(ntp_outcome_test PRIVATE -Wall -Wextra -Wpedantic -Wconversion -Wshadow)
   add_test(NAME rfc9249_native_prepared_outcomes COMMAND ntp_outcome_test)
+  add_executable(ntp_owned_policy_test tests/ntp_owned_policy_test.cc
+    plugins/ntp/src/freebsd/ntpd_owned_policy.cc)
+  target_compile_features(ntp_owned_policy_test PRIVATE cxx_std_20)
+  target_include_directories(ntp_owned_policy_test PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
+  target_link_libraries(ntp_owned_policy_test PRIVATE GTest::gtest_main)
+  target_compile_options(ntp_owned_policy_test PRIVATE -Wall -Wextra -Wpedantic -Wconversion -Wshadow)
+  add_test(NAME rfc9249_explicit_clock_policy COMMAND ntp_owned_policy_test)
   add_executable(ntp_ready_time_service_test tests/ntp_ready_time_service_test.cc
     plugins/ntp/src/ready_time_service.cc plugins/ntp/src/ntp_readiness.cc
     plugins/ntp/src/freebsd/ntpd_transaction.cc plugins/ntp/src/managed_file.cc)

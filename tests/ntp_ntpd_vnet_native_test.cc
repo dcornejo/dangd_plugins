@@ -534,6 +534,17 @@ int main(int argc, char** argv) {
   invalid = policy; invalid.directory = "/";
   if (dang::ntp::CreateOwnedNtpdContext(invalid, &error)) return 1;
   invalid = {}; // No extra test policy may keep the confinement anchor alive.
+  auto host = policy;
+  host.clock_policy = dang::ntp::NtpdClockPolicy::kHostClockDiscipline;
+  host.clock_jail = 0; host.allow_temporary_ancestors = false; host.native_prefix.clear();
+  unsigned admissions = 0;
+  host.admit_host_clock = [&](std::string* diagnostic) {
+    ++admissions; *diagnostic = "lab deliberately refuses host clock authority"; return false;
+  };
+  if (!dang::ntp::ValidateNtpdOwnedPolicy(host, &error) || admissions != 0 ||
+      dang::ntp::CreateOwnedNtpdContext(host, &error) || admissions != 1 ||
+      Read(config_path) != original) return 1;
+  host = {}; // Never grant host authority or keep an extra confinement owner.
   failed_probes = 1; // Construction must not consume or call the readiness probe.
   auto native_owner = dang::ntp::CreateOwnedNtpdContext(std::move(policy), &error);
   if (!native_owner || Read(config_path) != original ||

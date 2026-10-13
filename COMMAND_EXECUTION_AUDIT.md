@@ -74,6 +74,11 @@ pass, with no activation/probe during initialization. Its policy registration
 controls exist only in the separate test module, not dangd or the ordinary
 module. All execution remains through native descriptor/jail APIs; no new CLI
 spawning or shell path is introduced.
+Production host discipline now has an explicit FreeBSD policy role and read-only
+authority admission, separate from denied-clock test isolation. Root/jail state
+is checked through native APIs; no new CLI or direct time-setting API is added.
+The constructor does not stop/adopt OS daemons. Actual host-agent ownership
+integration remains gated, and lab tests always refuse host admission.
 
 - `example`: no operating-system mutation and no process creation.
 - `kea`: no process creation. Configuration, status, leases, hosts,

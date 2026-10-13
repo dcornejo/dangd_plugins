@@ -859,6 +859,42 @@ contracts pass; both live FreeBSD owner modes pass. Ordinary production policy,
 Linux chrony owner integration, durable/admin recovery, unresolved unload and
 semantic operational data remain unfinished.
 
+### Production clock authority versus test isolation
+
+Production is intended to own the host NTP service and clock discipline, replacing
+the RFC 7317 NTP surface. Clock-denied jails are test isolation, not a production
+substitute for host synchronization. `NtpdOwnedPolicy::clock_policy` separates
+these roles explicitly and defaults to `kClockDeniedJail`. Denied mode requires
+positive denied-clock jail authority and refuses host admission. No absence of
+a jail silently enables host clock access.
+
+`kHostClockDiscipline` requires unjailed root, jail ID zero, no temporary-ancestor
+exception, no test native prefix, and a mandatory read-only `admit_host_clock`
+callback. The retained authority owner must anchor exclusive service/endpoint/
+clock admission and probe resources. Admission must account for OS NTP daemons
+and other time agents beyond dangd's generic exclusive `ntp` resource domain.
+It cannot automatically stop/adopt another daemon or set time. Explicit operator
+migration and production ownership checks remain separate integration work.
+Pure policy validation never calls admission or probes; construction calls the
+admission gate and refuses failure before creating process authority. Native
+FreeBSD construction only is implemented here; Linux chrony integration remains
+unfinished. No ordinary module bootstrap enables host mode yet.
+
+Rollback restores configuration and service activity, not elapsed time or clock
+corrections already made by ntpd. The plugin never attempts a compensating
+backward clock step. This boundary must be reflected in operational expectations,
+not represented as transactional rollback of wall-clock history.
+
+Three policy tests pass on Linux/FreeBSD, including explicit roles, rejected test
+overrides/missing authority, bounded timeouts and unknown enum refusal. The real
+FreeBSD harness enters host construction only with an admission callback that
+deliberately refuses: it is called once, construction returns no owner and file
+bytes remain unchanged. All live actions remain in the clock-denied VNET. All
+58 local groups and native loaded-owner regressions pass. Host admission success
+and live host clock discipline are intentionally not exercised on the lab hosts.
+Production listener/control ACL defaults also need explicit implementation before
+ordinary activation: clock-authority admission is not network-access policy.
+
 `CreateNtpdContextAdapter` takes a shared deployment context and frozen before/
 proposed configurations. It acquires one exclusive lease, checks native snapshot
 and action order, and copies internal checkpoint acknowledgements into stable

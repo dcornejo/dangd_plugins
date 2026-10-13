@@ -569,6 +569,26 @@ This closes module-created native bundle execution in the explicit test boundary
 not ordinary production policy, Linux native owner integration, durable/admin
 recovery, unresolved-work unload or semantic readback.
 
+## 2026-10-13: explicit production host-clock policy
+
+All 58 local groups pass. Three pure clock-policy cases pass on Linux and
+FreeBSD: default denied-jail behavior, explicit host admission, rejection of
+jail/test-prefix/temporary exceptions in host mode, missing authority/probe,
+timeout and unknown-enum refusal. Pure validation invokes no callbacks.
+Native injected-owner and ordinary-module contracts pass on both platforms.
+
+The FreeBSD VNET harness checks host-mode construction only with a deliberately
+refusing admission callback: unjailed-root checks pass, admission executes once,
+no owner is returned and file bytes stay unchanged. Host discipline is never
+granted or activated. Direct and module-created native-owner live tests still
+pass solely inside the denied-clock loopback VNET, with observed child/jail
+cleanup and final empty jail listing. No normal service, management interface,
+host clock or Proxmox changes. The approved production target is host service/
+clock discipline, not denied-clock test substitution. Actual OS-agent ownership
+admission, ordinary bootstrap, Linux native owner integration and operational
+readback remain unfinished. Clock rollback is config/service compensation only,
+not reversal of elapsed time or prior discipline corrections.
+
 ## Infrastructure boundary
 
 With explicit approval, a narrow Proxmox INPUT exception now allows only

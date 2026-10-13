@@ -2,13 +2,19 @@
 // SPDX-License-Identifier: Apache-2.0
 /** @file Native owner construction, without daemon activation/adoption. */
 #pragma once
+#include <functional>
 #include "plugins/ntp/src/freebsd/ntpd_context.h"
 #include "plugins/ntp/src/ready_time_service.h"
 namespace dang::ntp {
+/** Clock-denied tests are not the production host clock-discipline policy. */
+enum class NtpdClockPolicy { kClockDeniedJail, kHostClockDiscipline };
 /** Trusted plugin-local policy, never model XML or arbitrary command arguments.
- * Caller owns an exclusive endpoint inside a persistent clock-denied jail and
- * supplies a probe in that same endpoint namespace. confinement_owner pins all
- * borrowed jail/probe resources and must not create a cycle with this owner.
+ * Caller owns an exclusive endpoint and supplies a probe in that namespace.
+ * Clock-denied mode requires a persistent jail; host discipline requires explicit
+ * read-only admission of exclusive host service/clock authority. The admission
+ * callback must not stop/adopt daemons or change clocks; operator migration is
+ * separate. confinement_owner anchors borrowed admission/endpoint/probe storage
+ * (and jail storage in denied mode) without creating a cycle with this owner.
  * No LAN/host endpoint inference or daemon adoption is performed. The prefix
  * is trusted native policy; the temporary-ancestor exception is for explicit
  * disposable tests only. Normal installation should use a dedicated trusted
@@ -17,17 +23,28 @@ namespace dang::ntp {
  */
 struct NtpdOwnedPolicy {
   std::string directory;
+  NtpdClockPolicy clock_policy = NtpdClockPolicy::kClockDeniedJail;
   int clock_jail = 0;
   std::shared_ptr<void> confinement_owner;
   ReadyTimeService::Probe probe;
+  /** Required only for host discipline; called by construction, not validation.
+   * Must establish exclusive service/clock/endpoint authority, including other
+   * OS time agents, beyond dangd's generic ntp resource-domain claim. No hidden
+   * blanket permission or automatic takeover is supplied by this constructor.
+   */
+  std::function<bool(std::string*)> admit_host_clock;
   std::string native_prefix;
   bool allow_temporary_ancestors = false;
   std::chrono::milliseconds process_timeout{3000};
   std::chrono::milliseconds readiness_timeout{8000};
 };
+/** Pure policy checks; never invokes callbacks, queries OS state or mutates. */
+bool ValidateNtpdOwnedPolicy(const NtpdOwnedPolicy& policy, std::string* error);
 /** Pin root-owned /usr/sbin/ntpd, directory, child record and lifecycle bundle.
  * Read-only preflight rejects missing lifetime/probe, invalid timeout, unsupported
- * platform or granted clock privilege. Construction does not create directories,
+ * platform or unsafe clock policy. Host mode requires unjailed root, no jail/test prefix/
+ * temporary-ancestor exception and successful explicit admission. Denied mode
+ * rejects host admission and any clock grant. Construction does not create directories,
  * write configuration, fork, probe or start a daemon. Native launch rechecks jail
  * policy. Stable internal child storage and pinned executable outlive the ready
  * service, including after prepared release. Only explicit actions may mutate.
@@ -35,6 +52,10 @@ struct NtpdOwnedPolicy {
  * filesystem sandbox, and cannot prevent external root from changing policy.
  * Destruction is not shutdown: dropping unresolved authority violates the caller
  * contract. Production bootstrap, safe unload and durable recovery remain separate.
+ * Host rollback restores configuration/service state, never clock history or
+ * previously applied clock corrections. No direct time-setting API is added.
+ * Production listener/control ACL policy is separate and must be established
+ * before ordinary activation; this constructor is not network access policy.
  */
 std::shared_ptr<NtpdDeploymentContext> CreateOwnedNtpdContext(
     NtpdOwnedPolicy policy, std::string* error);

@@ -9,6 +9,15 @@ All notable changes to the external dangd plugin collection are recorded here.
 
 ### Changed
 
+- Established approved production host service/clock-discipline intent separate
+  from denied-clock tests. Added explicit FreeBSD clock policy, pure validation
+  and mandatory host-authority admission for unjailed root without jail/test
+  prefix/temporary overrides. Default remains denied-jail; no ordinary activation
+  or automatic OS-daemon takeover. All 58 local groups, three policy cases per
+  Linux/FreeBSD and native owner/contracts pass. FreeBSD host construction is
+  tested only with refusal; real actions remain clock-denied. Document rollback
+  as config/service restoration, never reversing clock history/corrections.
+
 - Connected native owner construction to the separate loaded module's explicit
   test policy bootstrap. The module owns executable pins, child storage and
   lifecycle, retaining only confinement/probe resources from the harness. Real
