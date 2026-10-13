@@ -737,6 +737,33 @@ Native Linux process discovery remains unavailable. A clean boundary snapshot
 is not continuous exclusion, endpoint reservation or proof of no custom setter;
 OS restart fencing, ordinary activation/readback and crash recovery stay open.
 
+## Linux persistent-mask admission checkpoint (2026-10-13)
+
+All 63 local groups pass. Three portable policy cases pass on Linux/FreeBSD:
+only persistent masks with masked loaded state and stable inactive/failed state
+qualify; runtime/disabled/unknown/transitional/stale loaded states refuse; only
+conservative exact service names are accepted. Linux native module builds pass.
+
+The explicit root-only Linux D-Bus test passes: a missing service and runtime
+mask refuse admission; a persistent inactive mask passes; StartUnit reports
+UnitMasked; explicit unmask revokes admission and the unique test mask is removed.
+No executable definition is installed or started. Only test-owned masks are
+modified; manager definitions are reloaded through the native API.
+
+Initial live runs identified FileNotFound as the manager's missing-unit-file
+error and showed RefUnit refuses masked units. The test handles the former;
+the production helper reads masked-unit properties without weakening existing
+lifecycle RefUnit safeguards and requires loaded state masked. Cleanup of test
+masks is verified. No normal clock-service masks, clocks, management interfaces
+or Proxmox settings changed. This is not a successful host NTP activation or
+proof across reboot; runtime-state refusal is portable policy evidence.
+
+The shared reader is not yet called by a production NTP bootstrap. Complete
+competing-unit/alias policy, Linux process/endpoint authority, FreeBSD service
+fencing, administrative migration and activation/readback/crash-recovery gates
+remain open. Named-unit masking does not fence privileged/direct/alternate-unit
+starts or prove absence of lingering processes.
+
 ## Infrastructure boundary
 
 

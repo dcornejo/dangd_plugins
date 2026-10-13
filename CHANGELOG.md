@@ -9,6 +9,15 @@ All notable changes to the external dangd plugin collection are recorded here.
 
 ### Changed
 
+- Added shared read-only native systemd service-start inhibition checks: exact
+  unit name, persistent mask, manager LoadState=masked and stable nonrunning
+  ActiveState, followed by mask revalidation. Disabled/runtime-only masks fail
+  closed. Three portable cases pass on Linux/FreeBSD; all 63 local groups pass.
+  Explicit Linux D-Bus live test proves StartUnit refuses a unique masked test
+  service and unmask revokes admission, then removes its masks. No normal clock
+  service masks changed. No NTP bootstrap integration, FreeBSD fence or global
+  process/alias exclusion claimed; core runtime and ABI unchanged.
+
 - Repeat the native known-clock-agent veto before activation and after readiness,
   in addition to retained admission/lease checks. Added exact live-procdesc
   exemption: canonical empty child excludes nothing, forged/partial/exited

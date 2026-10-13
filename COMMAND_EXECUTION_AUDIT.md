@@ -108,6 +108,12 @@ process snapshots. An owned-child exemption is derived from a live procdesc with
 pdgetpid, never from a process-name whitelist or unchecked numeric PID. Other
 processes remain in the veto, and inspection never signals their PID or invokes
 ps/pgrep/service. Normal rc services and restart policy are not modified.
+The shared Linux start-inhibition reader uses GetUnitFileState and Unit
+ActiveState/LoadState through native D-Bus. It is read-only and never invokes
+systemctl or masks real services. A separate explicit native test uses the
+manager's MaskUnitFiles/UnmaskUnitFiles/Reload API on its unique absent test name;
+StartUnit is refused by its persistent mask and no daemon executable exists.
+Mask removal is verified. This primitive is not yet wired into NTP bootstrap.
 
 - `example`: no operating-system mutation and no process creation.
 - `kea`: no process creation. Configuration, status, leases, hosts,

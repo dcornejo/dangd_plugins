@@ -25,6 +25,37 @@ Caller policy must still isolate/reserve the endpoint; SO_REUSEPORT, other OS
 services and future restarts are not fenced by a snapshot. This adds no dangd
 special case or new host contract and does not enable ordinary activation.
 
+## Linux persistent service-start inhibition foundation
+
+The shared `SystemdUnitStartInhibited(unit, error)` helper uses native systemd
+D-Bus, never systemctl or shell commands. For each exact competing `.service`
+name it requires `GetUnitFileState=masked`, stable `ActiveState=inactive/failed`
+and `LoadState=masked`, then reads file-mask state again. The loaded-state check
+rejects an on-disk mask whose manager still caches a startable definition.
+`disabled` is not a mask; `masked-runtime` is refused because it does not survive
+reboot. Missing, unknown, active or transitional states fail closed. Public pure
+policy predicates can also be tested on FreeBSD; the native reader is Linux only.
+
+This is an admission building block, not an automatic takeover or a registered
+Linux NTP owner. The operator must separately establish persistent masks for
+the complete competing-unit/alias set and ensure the dedicated owned service is
+not masked. The helper never stops, masks/unmasks, reloads or repairs services.
+Native methods have five-second bounds individually, not one atomic observation
+or aggregate timeout. Provider admission must repeat checks and retain process/
+clock/endpoint authority independently. A privileged unmask, another unit or
+manager, direct executable launch or lingering processes can bypass named-unit
+start inhibition; no claim of global clock-agent absence follows.
+
+The explicit root-only `systemd_fence_native_test` creates a unique absent
+`dangd-clock-fence-native-test-<pid>.service` mask through
+[systemd's documented D-Bus API](https://github.com/systemd/systemd/blob/main/man/org.freedesktop.systemd1.xml).
+It tests runtime refusal, persistent admission, native `StartUnit` rejection
+with `UnitMasked`, and admission revocation after unmask. It removes its own
+mask links and reloads manager definitions; it never supplies an executable or
+starts a clock daemon. It refuses pre-existing names and is excluded from CTest.
+No normal NTP service is changed. Production NTP admission wiring, complete
+unit-set policy and equivalent FreeBSD rc-service fencing remain TODO work.
+
 ## Retained activation authority
 
 `AuthorityTimeService` owns a lifecycle/readiness composition and a read-only

@@ -10,6 +10,7 @@
 #include <cstdlib>
 #include <cstring>
 #include <map>
+#include <utility>
 namespace dang::native {
 namespace {
 constexpr const char* kService = "org.freedesktop.systemd1";
@@ -97,6 +98,48 @@ bool SystemdUnitActive(std::string_view unit, bool* active,
     return Fail("systemd unit is in transitional state " + state, error);
   *active = state == "active";
   return true;
+}
+bool SystemdUnitStartInhibited(std::string_view unit, std::string* error) {
+  if (error) error->clear();
+  if (!ValidSystemdFenceUnit(unit)) return Fail("invalid exact systemd fence service name", error);
+  const std::string name(unit);
+  Bus bus;
+  if (!Open(&bus, error)) return false;
+  auto mask = [&](std::string* observed) {
+    sd_bus_message_unref(bus.reply); bus.reply = nullptr;
+    const int result = sd_bus_call_method(bus.bus, kService, kPath, kManager,
+        "GetUnitFileState", &bus.error, &bus.reply, "s", name.c_str());
+    if (result < 0) return BusFailure("read competing service mask", result, bus, error);
+    const char* state = nullptr;
+    if (sd_bus_message_read(bus.reply, "s", &state) <= 0 || !state)
+      return Fail("invalid systemd mask-state reply", error);
+    *observed = state; return true;
+  };
+  std::string before, state, loaded, after;
+  if (!mask(&before)) return false;
+  if (before != "masked") return Fail("competing service is not persistently masked: " + name, error);
+  // RefUnit deliberately refuses masked units, so do not weaken the existing
+  // lifecycle helper's retention rules. Load the masked object and read both
+  // properties directly; disappearing objects fail closed. Mask revalidation
+  // follows observation, but these calls are still not an atomic OS fence.
+  sd_bus_message_unref(bus.reply); bus.reply = nullptr;
+  int result = sd_bus_call_method(bus.bus, kService, kPath, kManager, "LoadUnit",
+      &bus.error, &bus.reply, "s", name.c_str());
+  if (result < 0) return BusFailure("resolve masked unit", result, bus, error);
+  const char* object = nullptr;
+  if (sd_bus_message_read(bus.reply, "o", &object) <= 0 || !object)
+    return Fail("invalid masked unit object path", error);
+  const std::string object_path(object);
+  for (auto property : {std::pair{"ActiveState", &state}, std::pair{"LoadState", &loaded}}) {
+    char* value = nullptr;
+    result = sd_bus_get_property_string(bus.bus, kService, object_path.c_str(),
+        "org.freedesktop.systemd1.Unit", property.first, &bus.error, &value);
+    if (result < 0) return BusFailure("read masked unit state", result, bus, error);
+    *property.second = value ? value : ""; free(value);
+  }
+  if (!mask(&after)) return false;
+  return PersistentSystemdFenceState(after, state, loaded) ||
+      Fail("competing service mask or inactive state was not confirmed: " + name, error);
 }
 bool ChangeSystemdUnit(std::string_view unit, UnitOperation operation,
                        std::string* error) {

@@ -206,6 +206,10 @@ only with one another. Packaging does not weaken dangd's duplicate-owner check.
   authority; restored bytes alone do not count as completed rollback.
   The recognized-clock-agent scan also repeats around host activation, exempting
   only the exact live owned child rather than every process with its name.
+  Shared Linux systemd admission can now require competing units to be
+  persistently masked, loaded as masked and inactive. Native start refusal and
+  mask revocation were tested on a disposable unit; NTP policy wiring and
+  equivalent FreeBSD service fencing remain open.
 
 - `ntp` has a pinned, schema-validated RFC 9249
   `ietf-ntp@2022-07-05` foundation, a side-effect-free configuration parser and
