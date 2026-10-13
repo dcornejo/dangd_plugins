@@ -24,6 +24,7 @@
 #include "ntp_model_sources.h"
 #include "plugins/ntp/src/ntp_adapter.h"
 #include "plugins/ntp/src/ntp_config.h"
+#include "plugins/ntp/src/ntp_outcome.h"
 
 namespace {
 
@@ -37,6 +38,8 @@ struct Prepared {
   std::vector<std::vector<const char*>> dependency_views;
   std::unique_ptr<dang::ntp::NativeAdapter> adapter;
   std::vector<dang::ntp::AdapterCheckpoint> checkpoints;
+  dang::ntp::PreparedOutcomeState outcome;
+  bool validated = false;
 };
 
 thread_local std::string message;
@@ -126,6 +129,7 @@ int Validate(void*, void* opaque, DangPluginErrorV1* error) {
   auto* prepared = static_cast<Prepared*>(opaque);
   if (!prepared)
     return Fail(error, "the prepared RFC 9249 transaction is missing");
+  prepared->validated = false;
   std::set<std::string> known;
   for (const PlannedAction& action : prepared->actions) {
     if (action.id.empty() || !known.insert(action.id).second)
@@ -138,6 +142,7 @@ int Validate(void*, void* opaque, DangPluginErrorV1* error) {
   }
   if (!prepared->adapter->ValidateConfig(prepared->proposed, &message, &path))
     return Fail(error, message, path);
+  prepared->validated = true;
   return 1;
 }
 
@@ -191,6 +196,10 @@ int ApplyHardwareAction(void*, void* opaque, const char* action_id,
   auto* prepared = static_cast<Prepared*>(opaque);
   if (!prepared || !action_id || !prepared->adapter)
     return Fail(error, "invalid RFC 9249 hardware action request");
+  if (!prepared->validated)
+    return Fail(error, "NTP forward actions require successful provider validation");
+  if (!prepared->outcome.CanApply())
+    return Fail(error, "NTP forward actions are closed after outcome or compensation");
   const auto found = std::find_if(
       prepared->actions.begin(), prepared->actions.end(),
       [&](const PlannedAction& action) { return action.id == action_id; });
@@ -210,6 +219,8 @@ int RollbackHardwareAction(void*, void* opaque, const char* action_id,
   auto* prepared = static_cast<Prepared*>(opaque);
   if (!prepared || !action_id || !prepared->adapter)
     return Fail(error, "invalid RFC 9249 hardware rollback request");
+  if (!prepared->outcome.CanRollback())
+    return Fail(error, "NTP accepted/acknowledged outcome cannot be rolled back");
   const auto found = std::find_if(
       prepared->actions.begin(), prepared->actions.end(),
       [&](const PlannedAction& action) { return action.id == action_id; });
@@ -218,6 +229,7 @@ int RollbackHardwareAction(void*, void* opaque, const char* action_id,
                 "/ietf-ntp:ntp");
   const std::size_t index =
       static_cast<std::size_t>(found - prepared->actions.begin());
+  prepared->outcome.RollbackStarted();
   if (!prepared->adapter->RollbackAction(prepared->before, prepared->proposed,
                                          *found, &prepared->checkpoints[index],
                                          &message, &path))
@@ -247,8 +259,26 @@ const char* ResourceDomainAt(void*, std::size_t index) {
   return index == 0 ? "ntp" : nullptr;
 }
 
-const DangPluginV7 plugin = {
-    .v6 = {.v5 = {.v4 = {.v3 = {.v2 = {.v1 = {.abi_version = DANG_PLUGIN_ABI_V7,
+/** RFC 9249 defines no notification stream or dangd peer transaction topology. */
+int NextNotification(void*, DangNotificationV1*, DangPluginErrorV1*) { return 0; }
+std::size_t PeerCount(void*, void*) { return 0; }
+int PeerAt(void*, void*, std::size_t, DangPeerCandidateV1*, DangPluginErrorV1* error) {
+  return Fail(error, "NTP contributes no dangd peer transaction candidates");
+}
+int VerifyPeer(void*, void*, const DangPeerVerificationV1*, DangPluginErrorV1* error) {
+  return Fail(error, "NTP has no dangd peer verification policy");
+}
+int PreparedOutcome(void*, void* opaque, std::uint32_t outcome, DangPluginErrorV1* error) {
+  auto* prepared = static_cast<Prepared*>(opaque);
+  if (!prepared) return Fail(error, "the prepared RFC 9249 transaction is missing");
+  if (!prepared->outcome.Acknowledge(outcome, prepared->validated, prepared->actions,
+                                     prepared->checkpoints, &message, &path))
+    return Fail(error, message, path);
+  return 1;
+}
+
+const DangPluginV7 prefix = {
+    .v6 = {.v5 = {.v4 = {.v3 = {.v2 = {.v1 = {.abi_version = DANG_PLUGIN_ABI_V10,
                                               .plugin_name = "ietf-ntp",
                                               .context = nullptr,
                                               .yang_source_count = SourceCount,
@@ -272,6 +302,17 @@ const DangPluginV7 plugin = {
     .resource_domain_count = ResourceDomainCount,
     .resource_domain_at = ResourceDomainAt};
 
+const DangPluginV10 plugin = [] {
+  DangPluginV10 value{};
+  value.v9.v8.v7 = prefix;
+  value.v9.v8.next_notification = NextNotification;
+  value.v9.peer_candidate_count = PeerCount;
+  value.v9.peer_candidate_at = PeerAt;
+  value.v9.verify_peer = VerifyPeer;
+  value.prepared_outcome = PreparedOutcome;
+  return value;
+}();
+
 }  // namespace
 
-extern "C" const DangPluginV7* dang_plugin_init_v7() { return &plugin; }
+extern "C" const DangPluginV10* dang_plugin_init_v10() { return &plugin; }

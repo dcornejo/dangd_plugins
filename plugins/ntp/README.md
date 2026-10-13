@@ -89,7 +89,7 @@ precede new associations, and service startup depends on every configuration
 step. These are plans only: they make transaction ordering testable before a
 daemon-specific adapter is allowed to act.
 
-`dangd_ntp_plugin` wraps this layer in ABI v7 for development and contract
+`dangd_ntp_plugin` wraps this layer in ABI v10 for development and contract
 testing. It returns `ietf-ntp` as the implemented source and the pinned RFC
 8519/RFC 8294, `ietf-interfaces`, and `ietf-system` closure as import-only
 sources, claims the exclusive `ntp` resource domain, retains complete
@@ -109,7 +109,7 @@ In ordinary deployments, apply, rollback, and ABI-v5 operational callbacks retur
 attributed `... unavailable` error. Linux validation additionally translates
 the proposed tree to complete managed chrony file images, so daemon-specific
 semantic gaps fail before any hardware action can run. The operational
-callback exists because a complete ABI-v7 implementation must provide it, but
+callback exists because the inherited ABI-v5 contract must provide it, but
 it never fabricates clock state. This is a safety boundary, not a mock backend.
 The target is not part of any install or package component until both supported
 operating systems have acknowledged apply, readback, and rollback
@@ -237,7 +237,7 @@ boundary, not installation options. Without this exact pair, mutation remains
 closed. Readiness flags and operational publication remain unchanged.
 
 The privileged `ntp_plugin_native_test PLUGIN UNIT` creates its temporary root,
-loads ABI v7, applies each action, and verifies files/service restoration through
+loads ABI v10, applies each action, and verifies files/service restoration through
 reverse callbacks. The failure unit proves compensation after failed activation.
 Linux ran both successfully. This uses disposable systemd units, not chronyd,
 and does not prove daemon configuration acceptance or clock-state fidelity.
@@ -721,8 +721,8 @@ preparations through persistence, accepting them via generic runtime
 compensates retained actions before release. This fixes the earlier premature
 release. ABI v10 now supplies accepted/aborted/recovery-required acknowledgements
 and copied worker dispatch, retaining failed acknowledgements for immutable live
-retry. NTP still exports ABI v7 and has not adopted that callback or registered
-a production deployment. Therefore
+retry. NTP now exports ABI v10 and adopts that bookkeeping boundary, but has
+not registered its persistent deployment/recovery context. Therefore
 neither `release`, all-applied checkpoints nor reconciliation success may be
 treated as authorization to call `NtpdPreparedLease::Complete`. Adoption must
 map explicit acceptance to Complete, completed compensation to release, and
@@ -730,3 +730,37 @@ unresolved work to context-owned recovery. Durable obligation/restart recovery,
 administrative retry, safe unload and native operational readback remain open.
 No NTP-specific host hook or hidden signal is introduced; production
 registration remains disabled.
+
+### NTP outcome acknowledgement guards
+
+`PreparedOutcomeState` freezes the first valid host outcome without performing
+native I/O. Acceptance requires successful provider validation, every planned
+checkpoint acknowledged with its exact action identity, and no compensation
+attempt. An unused aborted preparation requires no validation. Aborted or
+recovery-required acknowledgement refuses any applied checkpoint or nonempty
+before-image: until a longer-lived recovery owner is actually registered, the
+host must retain the prepared object rather than silently discard native work.
+After explicit compensation clears its checkpoints, the same abort/recovery
+notification can be acknowledged. Outcomes cannot change on retry; forward
+actions close once an outcome is requested or compensation begins, and accepted
+decisions cannot be rolled back. Acknowledgement itself does not stop a daemon,
+change a file, compensate hardware or claim disk durability.
+
+The v8 notification drain is empty because the pinned NTP model defines no
+notifications. The v9 peer-candidate count is zero: NTP associations are not
+dangd distributed NETCONF transactions. Out-of-range peer/verification requests
+are refused rather than inventing topology or transport policy. No new model
+feature is enabled, no native readiness claim is added, and operational XML
+still fails closed. The development target exports only its v10 initializer;
+update development clients that previously loaded v7 directly.
+
+All 54 local test groups pass. Loaded-module discovery and contract tests pass
+on Linux and FreeBSD, as do six outcome guards using actual managed-file
+transactions with injected service lifecycle. Those unit tests explicitly link
+the FreeBSD action adapter on both platforms; they do not test a live Linux
+service or actual daemon synchronization. The native Linux systemd harness was
+updated and compiled, but not rerun live at this checkpoint. FreeBSD's valid
+loaded test uses port 123 and separately verifies unsupported port 1123 is
+attributed to `/ietf-ntp:ntp/port`; this fixes test portability, not the missing
+base-ntpd port implementation. Persistent owner registration, durable recovery,
+administrative retry, safe unload and real operational readback remain open.

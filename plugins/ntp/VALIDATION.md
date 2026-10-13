@@ -418,6 +418,33 @@ uncertain worker loss/restart, safe unload/shutdown and actual native semantic
 readback remain open. No production NTP registration or RFC conformance claim
 is added; no provider-specific dangd branch is introduced.
 
+## 2026-10-12: NTP ABI v10 bookkeeping adoption
+
+All 54 local external-plugin groups pass. The development NTP module now exports
+v10 and acknowledges outcomes only after validating local checkpoint state.
+Validated no-ops and fully applied plans may be accepted; compensation attempts,
+partial apply, invalid plan identity and changed outcomes fail closed. Native
+unresolved abort/recovery before-images are refused, retaining the host handle
+until explicit compensation, not transferring authority to an unregistered
+owner. The callback itself performs no native mutation.
+
+Fresh Linux VM 6101 and FreeBSD VM 6201 builds pass loaded v10 module discovery/
+contract tests and all six managed-file outcome unit tests. The units use the
+FreeBSD action adapter with an injected lifecycle on both platforms, not a live
+time daemon. Acceptance/idempotence preserves file bytes/activity; explicit
+recovery clears retained checkpoints; bookkeeping adds no service calls.
+The valid FreeBSD module example uses port 123, with a separate attributed
+port-1123 rejection check. No base ntpd port support is claimed. The Linux
+systemd-native harness was updated/compiled but not run live here.
+
+Linux native configuration required missing development headers. A preview
+confirmed zero upgrades/removals; libsystemd-dev and libcap-dev were installed
+only on the disposable lab guest. Builds used scratch source trees. No normal
+daemon, host clock, management interface or Proxmox settings were changed.
+Persistent deployment registration, durable obligations/admin recovery retry,
+safe unload and actual semantic/NMDA readback remain unfinished. This adds no
+production activation or RFC compliance claim.
+
 ## Infrastructure boundary
 
 With explicit approval, a narrow Proxmox INPUT exception now allows only

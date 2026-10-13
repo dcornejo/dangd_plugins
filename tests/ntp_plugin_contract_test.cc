@@ -45,18 +45,19 @@ int main(int argc, char** argv) {
     return 2;
   }
   void* library = dlopen(argv[1], RTLD_NOW | RTLD_LOCAL);
-  auto initialize = library ? reinterpret_cast<DangPluginInitV7>(
-                                  dlsym(library, "dang_plugin_init_v7"))
+  auto initialize = library ? reinterpret_cast<DangPluginInitV10>(
+                                  dlsym(library, "dang_plugin_init_v10"))
                             : nullptr;
-  const DangPluginV7* plugin = initialize ? initialize() : nullptr;
+  const DangPluginV10* table = initialize ? initialize() : nullptr;
+  const DangPluginV7* plugin = table ? &table->v9.v8.v7 : nullptr;
   if (!plugin) {
-    std::cerr << (library ? "missing RFC 9249 v7 initializer" : dlerror())
+    std::cerr << (library ? "missing RFC 9249 v10 initializer" : dlerror())
               << '\n';
     return 1;
   }
   const DangPluginV1& base = plugin->v6.v5.v4.v3.v2.v1;
   bool valid =
-      base.abi_version == DANG_PLUGIN_ABI_V7 && base.plugin_name &&
+      base.abi_version == DANG_PLUGIN_ABI_V10 && base.plugin_name && table->prepared_outcome &&
       std::string_view(base.plugin_name) == "ietf-ntp" &&
       base.yang_source_count(base.context) == 7 &&
       plugin->resource_domain_count(base.context) == 1 &&
@@ -89,17 +90,28 @@ int main(int argc, char** argv) {
           std::string_view(error.instance_path) == "/ietf-ntp:ntp/clock-state";
 
   const std::string before(kBefore);
-  const std::string proposed(kProposed);
+  std::string proposed(kProposed);
+  std::vector<std::string> expected{"stop-ntp-for-reconfiguration", "remove-unicast-0"};
+#if defined(__FreeBSD__)
+  // Base ntpd's non-default listener port is explicitly unsupported, not a
+  // portable successful-action example. Exercise its rejection separately.
+  proposed.replace(proposed.find("<port>1123</port>"), std::string("<port>1123</port>").size(),
+                   "<port>123</port>");
+#else
+  expected.emplace_back("configure-listener-port");
+#endif
+  expected.emplace_back("configure-unicast-0");
+  expected.emplace_back("restart-ntp-after-reconfiguration");
   DangTransactionV1 transaction{before.c_str(), proposed.c_str(), "[]"};
   void* prepared = nullptr;
   valid = valid &&
           base.prepare(base.context, &transaction, &prepared, &error) &&
           prepared && base.validate(base.context, prepared, &error) &&
-          plugin->v6.v5.v4.hardware_action_count(base.context, prepared) == 5;
+          plugin->v6.v5.v4.hardware_action_count(base.context, prepared) == expected.size();
 
   std::vector<std::string> ids;
   DangHardwareActionV1 action{};
-  for (std::size_t index = 0; valid && index < 5; ++index) {
+  for (std::size_t index = 0; valid && index < expected.size(); ++index) {
     action = {};
     valid = plugin->v6.v5.v4.hardware_action_at(base.context, prepared, index,
                                                 &action, &error) &&
@@ -107,15 +119,12 @@ int main(int argc, char** argv) {
     if (valid) ids.emplace_back(action.action_id);
     if (valid && index == 0)
       valid = action.action_class == DANG_HARDWARE_DEACTIVATE_V1;
-    if (valid && index == 4)
+    if (valid && index + 1 == expected.size())
       valid = action.action_class == DANG_HARDWARE_ACTIVATE_V1 &&
               HasDependency(action, "configure-unicast-0");
   }
   valid =
-      valid && ids == std::vector<std::string>(
-                          {"stop-ntp-for-reconfiguration", "remove-unicast-0",
-                           "configure-listener-port", "configure-unicast-0",
-                           "restart-ntp-after-reconfiguration"});
+      valid && ids == expected;
 
   action = {};
   valid = valid &&
@@ -127,6 +136,32 @@ int main(int argc, char** argv) {
           std::string_view(error.message).find("not implemented") !=
               std::string_view::npos &&
           std::string_view(error.instance_path) == "/ietf-ntp:ntp";
+  // The fail-closed action left no native checkpoint: abort is acknowledged.
+  valid = valid && table->prepared_outcome(base.context, prepared,
+                                           DANG_PREPARED_ABORTED_V1, &error) &&
+          !table->prepared_outcome(base.context, prepared,
+                                   DANG_PREPARED_ACCEPTED_V1, &error);
+  if (prepared) base.release(base.context, prepared);
+
+  // A validated empty plan can be accepted, unlike a partially applied plan.
+  transaction = {"<config/>", "<config/>", "[]"}; prepared = nullptr;
+  valid = valid && base.prepare(base.context, &transaction, &prepared, &error) &&
+          base.validate(base.context, prepared, &error) &&
+          table->prepared_outcome(base.context, prepared, DANG_PREPARED_ACCEPTED_V1, &error) &&
+          table->prepared_outcome(base.context, prepared, DANG_PREPARED_ACCEPTED_V1, &error);
+  if (prepared) base.release(base.context, prepared);
+  valid = valid && table->v9.peer_candidate_count(base.context, nullptr) == 0;
+  DangNotificationV1 event{};
+  valid = valid && table->v9.v8.next_notification(base.context, &event, &error) == 0;
+
+  // A copied host request cannot bypass the provider validation phase.
+  transaction = {before.c_str(), proposed.c_str(), "[]"}; prepared = nullptr;
+  action = {};
+  valid = valid && base.prepare(base.context, &transaction, &prepared, &error) &&
+          plugin->v6.v5.v4.hardware_action_at(base.context, prepared, 0, &action, &error) &&
+          !plugin->v6.v5.v4.apply_hardware_action(base.context, prepared, action.action_id, &error) &&
+          error.message && std::string_view(error.message).find("validation") != std::string_view::npos &&
+          table->prepared_outcome(base.context, prepared, DANG_PREPARED_ABORTED_V1, &error);
   if (prepared) base.release(base.context, prepared);
 
 #if defined(__linux__)
@@ -147,6 +182,17 @@ int main(int argc, char** argv) {
           error.instance_path &&
           std::string_view(error.instance_path) ==
               "/ietf-ntp:ntp/unicast-configuration/iburst";
+  if (prepared) base.release(base.context, prepared);
+#endif
+
+#if defined(__FreeBSD__)
+  constexpr char unsupported_port[] =
+      "<ntp xmlns='urn:ietf:params:xml:ns:yang:ietf-ntp'><port>1123</port></ntp>";
+  transaction = {"<config/>", unsupported_port, "[]"}; prepared = nullptr;
+  valid = valid && base.prepare(base.context, &transaction, &prepared, &error) &&
+          !base.validate(base.context, prepared, &error) && error.instance_path &&
+          std::string_view(error.instance_path) == "/ietf-ntp:ntp/port" &&
+          table->prepared_outcome(base.context, prepared, DANG_PREPARED_ABORTED_V1, &error);
   if (prepared) base.release(base.context, prepared);
 #endif
 

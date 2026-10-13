@@ -9,6 +9,22 @@ All notable changes to the external dangd plugin collection are recorded here.
 
 ### Changed
 
+- Adopted ABI v10 in the development NTP module, with immutable bookkeeping-only
+  outcomes. Acceptance requires validation, complete exact action acknowledgements
+  and no rollback attempt. Aborted/recovery notifications refuse unresolved
+  native checkpoints until explicit compensation clears them; no persistent
+  recovery owner is registered yet. Added empty notification/peer contribution
+  contracts without enabling features or fabricating state. No NTP-specific
+  dangd changes and no ordinary native activation/readback are enabled.
+- Added six real-file/injected-lifecycle outcome tests, loaded-module no-op/
+  abort checks and v10 smoke discovery. All 54 local groups, loaded module
+  discovery/contract tests and six outcome tests per Linux/FreeBSD platform pass.
+  Corrected the FreeBSD test's non-default-port assumption and separately check
+  attributed rejection. Updated the Linux native driver to undo failed as well
+  as acknowledged actions and acknowledge abort before release; compiled, not
+  rerun live. Installed only libsystemd-dev/libcap-dev on disposable Linux VM
+  6101 for native builds, with no upgrades/removals or service reconfiguration.
+
 - Recorded the common host's ABI v10 prepared-outcome contract and explicit
   worker delivery of accepted, aborted and recovery-required notifications.
   Live acknowledgement retries preserve opaque handle/outcome identity, block

@@ -107,16 +107,22 @@ int main(int argc, char** argv) {
   setenv("DANG_NTP_NATIVE_TEST_ROOT", root.c_str(), 1);
   setenv("DANG_NTP_NATIVE_TEST_UNIT", argv[2], 1);
   void* library = dlopen(argv[1], RTLD_NOW | RTLD_LOCAL);
-  auto init = library ? reinterpret_cast<DangPluginInitV7>(
-                            dlsym(library, "dang_plugin_init_v7"))
+  auto init = library ? reinterpret_cast<DangPluginInitV10>(
+                            dlsym(library, "dang_plugin_init_v10"))
                       : nullptr;
   const auto* plugin = init ? init() : nullptr;
   if (!plugin) {
     std::cerr << "cannot load plugin\n";
     return 1;
   }
-  const auto& base = plugin->v6.v5.v4.v3.v2.v1;
-  const auto& actions = plugin->v6.v5.v4;
+  const auto& base = plugin->v9.v8.v7.v6.v5.v4.v3.v2.v1;
+  const auto& actions = plugin->v9.v8.v7.v6.v5.v4;
+  const auto release_aborted = [&](void*& handle, DangPluginErrorV1* diagnostic) {
+    if (!handle) return true;
+    if (!plugin->prepared_outcome(base.context, handle, DANG_PREPARED_ABORTED_V1, diagnostic))
+      return false; // Never unload/free an unresolved native recovery checkpoint.
+    base.release(base.context, handle); handle = nullptr; return true;
+  };
   DangTransactionV1 input{
       "<ntp "
       "xmlns='urn:ietf:params:xml:ns:yang:ietf-ntp'><port>123</port></ntp>",
@@ -152,7 +158,10 @@ int main(int argc, char** argv) {
     rejected = rejected && service.Active(&active, &message) && !active &&
                Read(root + "/managed.conf") == "port 1124\nlocal stratum 8\n" &&
                Read(root + "/managed.keys") == "original keys";
-    if (prepared) base.release(base.context, prepared);
+    if (prepared && first.action_id &&
+        !actions.rollback_hardware_action(base.context, prepared, first.action_id, &error))
+      rejected = false;
+    if (!release_aborted(prepared, &error)) return 1;
     dlclose(library);
     unsetenv("DANG_NTP_NATIVE_TEST_ROOT");
     unsetenv("DANG_NTP_NATIVE_TEST_UNIT");
@@ -185,7 +194,10 @@ int main(int argc, char** argv) {
     preflight_ok =
         preflight_ok && service.Active(&active, &message) && !active &&
         Read(root + "/managed.conf") == "port 1124\nlocal stratum 8\n";
-    if (prepared) base.release(base.context, prepared);
+    if (prepared && first.action_id &&
+        !actions.rollback_hardware_action(base.context, prepared, first.action_id, &error))
+      preflight_ok = false;
+    if (!release_aborted(prepared, &error)) return 1;
     prepared = nullptr;
     {
       std::ofstream out(root + "/main.conf");
@@ -209,7 +221,10 @@ int main(int argc, char** argv) {
       bool active = true;
       rejected = rejected && service.Active(&active, &message) && !active &&
                  Read(root + "/managed.conf") == "port 1124\nlocal stratum 8\n";
-      if (probe) base.release(base.context, probe);
+      if (probe && first.action_id &&
+          !actions.rollback_hardware_action(base.context, probe, first.action_id, &error))
+        rejected = false;
+      if (!release_aborted(probe, &error)) return false;
       return rejected;
     };
     if (chmod(root.c_str(), 0777) < 0) return 1;
@@ -238,6 +253,7 @@ int main(int argc, char** argv) {
     if (!ok) break;
     if (!actions.apply_hardware_action(base.context, prepared, action.action_id,
                                        &error)) {
+      applied.emplace_back(action.action_id); // Failed native actions can also own undo.
       failed = true;
       std::cerr << "action failure at "
                 << (error.instance_path ? error.instance_path : "unknown")
@@ -261,7 +277,7 @@ int main(int argc, char** argv) {
                         : "FAIL: live NTP reply\n");
     ok = ok && reply;
   }
-  // Always attempt compensation of acknowledged actions, even if assertions
+  // Always attempt compensation of attempted actions, even if assertions
   // fail.
   for (auto i = applied.rbegin(); i != applied.rend(); ++i)
     if (!actions.rollback_hardware_action(base.context, prepared, i->c_str(),
@@ -271,7 +287,7 @@ int main(int argc, char** argv) {
        Read(root + "/managed.conf") ==
            (live ? "port 1124\nlocal stratum 8\n" : "original fragment") &&
        Read(root + "/managed.keys") == "original keys";
-  if (prepared) base.release(base.context, prepared);
+  if (!release_aborted(prepared, &error)) return 1;
   dlclose(library);
   unsetenv("DANG_NTP_NATIVE_TEST_ROOT");
   unsetenv("DANG_NTP_NATIVE_TEST_UNIT");

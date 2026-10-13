@@ -184,6 +184,7 @@ add_library(dangd_ntp_plugin MODULE
   plugins/ntp/src/ntp_adapter.cc
   plugins/ntp/src/ntp_config.cc
   plugins/ntp/src/ntp_plugin.cc
+  plugins/ntp/src/ntp_outcome.cc
   ${DANG_NTP_PLATFORM_SOURCE})
 target_compile_features(dangd_ntp_plugin PRIVATE cxx_std_20)
 target_include_directories(dangd_ntp_plugin PRIVATE
@@ -628,6 +629,15 @@ if(BUILD_TESTING)
   target_link_libraries(ntp_ntpd_action_adapter_test PRIVATE LibXml2::LibXml2 GTest::gtest_main)
   target_compile_options(ntp_ntpd_action_adapter_test PRIVATE -Wall -Wextra -Wpedantic -Wconversion -Wshadow)
   add_test(NAME rfc9249_ntpd_ordered_action_recovery COMMAND ntp_ntpd_action_adapter_test)
+  add_executable(ntp_outcome_test tests/ntp_outcome_test.cc plugins/ntp/src/ntp_outcome.cc
+    plugins/ntp/src/freebsd/ntpd_action_adapter.cc plugins/ntp/src/freebsd/ntpd_transaction.cc
+    plugins/ntp/src/freebsd/ntpd_config.cc plugins/ntp/src/freebsd/adapter_freebsd.cc
+    plugins/ntp/src/ntp_adapter.cc plugins/ntp/src/ntp_config.cc plugins/ntp/src/managed_file.cc)
+  target_compile_features(ntp_outcome_test PRIVATE cxx_std_20)
+  target_include_directories(ntp_outcome_test PRIVATE "${DANGD_INCLUDE_DIR}" "${CMAKE_CURRENT_SOURCE_DIR}")
+  target_link_libraries(ntp_outcome_test PRIVATE LibXml2::LibXml2 GTest::gtest_main)
+  target_compile_options(ntp_outcome_test PRIVATE -Wall -Wextra -Wpedantic -Wconversion -Wshadow)
+  add_test(NAME rfc9249_native_prepared_outcomes COMMAND ntp_outcome_test)
   add_executable(ntp_ready_time_service_test tests/ntp_ready_time_service_test.cc
     plugins/ntp/src/ready_time_service.cc plugins/ntp/src/ntp_readiness.cc
     plugins/ntp/src/freebsd/ntpd_transaction.cc plugins/ntp/src/managed_file.cc)

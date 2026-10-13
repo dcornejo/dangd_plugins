@@ -171,15 +171,18 @@ only with one another. Packaging does not weaken dangd's duplicate-owner check.
   work until explicit recovery succeeds; completion leaves the daemon active.
   This foundation does not yet register a production deployment or provide
   semantic/NMDA readback.
-  The context can now pin a caller-defined native dependency bundle. Safe
-  registration also needs a generic terminal-outcome contract: current release
-  cannot distinguish acceptance from abort or certify datastore persistence.
+  The context can pin a caller-defined native dependency bundle. The generic
+  ABI v10 outcome contract now exists, but persistent native ownership/recovery
+  registration and actual semantic readback still remain to be wired.
 
 - `ntp` has a pinned, schema-validated RFC 9249
   `ietf-ntp@2022-07-05` foundation, a side-effect-free configuration parser and
-  dependency-ordered English delta planner, and a development-only ABI-v7
+  dependency-ordered English delta planner, and a development-only ABI-v10
   loadable target. The target enables only its implemented portable model
-  features, claims the same generic exclusive `ntp` resource domain as the
+  features and now acknowledges explicit outcomes with validation/checkpoint
+  guards; unresolved native recovery is refused rather than dropped. Production
+  registration/readback remain disabled. It claims the same generic exclusive
+  `ntp` resource domain as the
   RFC 7317 `system` provider, and selects only chrony on Linux or base ntpd on
   FreeBSD through a typed per-transaction adapter contract. Per-action rollback
   checkpoints and strict daemon-choice errors are implemented. Linux also has
