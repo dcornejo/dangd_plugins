@@ -149,6 +149,17 @@ int ClockJailPolicy(int authority, bool descriptor) {
 }
 #endif
 }  // namespace
+bool ValidateClockDeniedJail(int jail, std::string* error) {
+  if (error) error->clear();
+  if (jail <= 0) return Fail("clock-denied jail preflight requires a positive ID", error);
+#if defined(__FreeBSD__)
+  Fd authority;
+  authority.fd = ClockJailPolicy(jail, false);
+  return authority.fd >= 0 || SystemError("validate clock-denied jail", error);
+#else
+  return Fail("clock-denied jail preflight requires FreeBSD", error);
+#endif
+}
 bool LaunchProcessDescriptor(int executable_fd,
                              const std::vector<std::string>& arguments,
                              std::chrono::milliseconds timeout,

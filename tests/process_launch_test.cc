@@ -22,6 +22,14 @@
 namespace dang::native {
 namespace {
 using namespace std::chrono_literals;
+TEST(ClockJailPolicyTest, RejectsMissingAndUnsupportedAuthorityWithoutLaunch) {
+  std::string error;
+  EXPECT_FALSE(ValidateClockDeniedJail(0, &error)); EXPECT_FALSE(error.empty());
+  EXPECT_FALSE(ValidateClockDeniedJail(-1, &error));
+#if !defined(__FreeBSD__)
+  EXPECT_FALSE(ValidateClockDeniedJail(1, &error));
+#endif
+}
 class ProcessLaunchTest : public testing::Test {
  protected:
   void SetUp() override {

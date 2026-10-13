@@ -522,6 +522,30 @@ or Proxmox changes. This closes the live loaded FreeBSD test-boundary proof,
 not ordinary production bootstrap, live Linux chrony owner integration, durable/
 admin recovery, unresolved-work unload or semantic operational readback.
 
+## 2026-10-13: reusable native owner construction
+
+All 56 local groups pass. Native Linux/FreeBSD builds pass the new read-only jail
+policy input test, injected-owner and ordinary-module contracts. The FreeBSD
+harmless-fixture jail test passes valid preflight and refuses each clock grant
+without launching that fixture, then removes its owned jail; it sets no clocks.
+
+The real FreeBSD VNET harness passes reusable native-owner construction over
+root-owned pinned base ntpd, stable child storage and an anchored confinement/
+probe bundle. Missing probe/lifetime, zero jail, invalid readiness timeout and
+root-directory policy are refused. Construction changes no file bytes, remains
+inactive and does not consume its probe. After stopping the previous daemon and
+dropping the previous context, explicit actions pass acceptance/release, retained
+recovery/retry and observed shutdown/reap. The original loaded-real-owner mode
+also passes again. Test jails are removed and final listing empty. Only private
+lo0 is configured, clock grants stay denied for ntpd, and normal services,
+management interfaces, host clocks and Proxmox are unchanged.
+
+This proves native owner assembly and prior loaded-owner execution as separate
+boundaries, not ordinary module bootstrap policy or live Linux chrony owner
+integration. Endpoint/probe provenance still needs trusted caller integration;
+durable/admin recovery, safe unload and semantic operational publication remain
+open. The shared jail helper is provider-neutral; no dangd-specific NTP hook.
+
 ## Infrastructure boundary
 
 With explicit approval, a narrow Proxmox INPUT exception now allows only

@@ -60,9 +60,14 @@ VNET completion/release/recovery and observed shutdown pass. Production module
 registration and semantic queries remain gated.
 The context now pins caller-defined native dependency storage and orders
 lifecycle destruction before that storage. This adds no process creation or
-shell/service invocation. Host release still has no terminal commit outcome;
-registration remains gated on a generalized contract rather than hidden
-plugin-specific host behavior.
+shell/service invocation. Generic ABI v10 now supplies terminal outcomes, and
+explicit loaded-owner tests pass with injected and real FreeBSD lifecycles.
+Ordinary production registration remains gated rather than using hidden
+plugin-specific host behavior. Reusable native owner construction now pins
+executable/child storage and confinement/probe lifetime through existing native
+APIs. Its shared jail preflight uses read-only native jail syscalls without fork
+or policy mutation. Construction never starts/probes a daemon; explicit actions
+use the existing pinned foreground launcher. No shell/service CLI is added.
 
 - `example`: no operating-system mutation and no process creation.
 - `kea`: no process creation. Configuration, status, leases, hosts,

@@ -37,6 +37,7 @@
 #include "plugins/ntp/src/freebsd/ntpd_config.h"
 #include "plugins/ntp/src/freebsd/ntpd_action_adapter.h"
 #include "plugins/ntp/src/freebsd/ntpd_context.h"
+#include "plugins/ntp/src/freebsd/ntpd_owned.h"
 #include "plugins/ntp/src/ntp_outcome.h"
 #include "tests/ntp_native_owner_fixture.h"
 
@@ -482,6 +483,55 @@ int main(int argc, char** argv) {
   }
   std::cout << "PASS: persistent adapter outcome acceptance and recovery survive prepared release\n";
   if (!context->Shutdown(&error)) return 1;
+  // The reusable bootstrap replaces ad hoc process/lifecycle assembly. Transfer
+  // exclusive use only after the earlier owned daemon has stopped; construction
+  // itself must not launch, probe or rewrite its existing managed file.
+  dang::ntp::NtpdOwnedPolicy policy;
+  policy.directory = owned.root; policy.clock_jail = owned.jid;
+  policy.confinement_owner = retained.lock(); policy.probe = probe;
+  policy.native_prefix = envelope; policy.allow_temporary_ancestors = true;
+  auto invalid = policy; invalid.probe = {};
+  if (dang::ntp::CreateOwnedNtpdContext(invalid, &error)) return 1;
+  invalid = policy; invalid.confinement_owner.reset();
+  if (dang::ntp::CreateOwnedNtpdContext(invalid, &error)) return 1;
+  invalid = policy; invalid.clock_jail = 0;
+  if (dang::ntp::CreateOwnedNtpdContext(invalid, &error)) return 1;
+  invalid = policy; invalid.readiness_timeout = 0ms;
+  if (dang::ntp::CreateOwnedNtpdContext(invalid, &error)) return 1;
+  invalid = policy; invalid.directory = "/";
+  if (dang::ntp::CreateOwnedNtpdContext(invalid, &error)) return 1;
+  invalid = {}; // No extra test policy may keep the confinement anchor alive.
+  failed_probes = 1; // Construction must not consume or call the readiness probe.
+  auto native_owner = dang::ntp::CreateOwnedNtpdContext(std::move(policy), &error);
+  if (!native_owner || Read(config_path) != original ||
+      !native_owner->ObserveActive(&active, &error) || active || failed_probes != 1) return 1;
+  failed_probes = 0;
+  context.reset(); // Only the bootstrap bundle now retains confinement resources.
+  if (retained.expired()) return 1;
+  auto native_lease = native_owner->Prepare(previous, model, &error, &path);
+  if (!native_lease) return 1;
+  for (const auto& action : native_lease->actions()) {
+    (void)action;
+    if (!native_lease->ApplyNext(&error, &path)) return 1;
+  }
+  if (!native_lease->Complete(&error)) return 1;
+  native_lease.reset();
+  if (!native_owner->ObserveActive(&active, &error) || !active || Read(config_path) != changed) return 1;
+  native_lease = native_owner->Prepare(model, previous, &error, &path);
+  if (!native_lease) return 1;
+  for (const auto& action : native_lease->actions()) {
+    (void)action;
+    if (!native_lease->ApplyNext(&error, &path)) return 1;
+  }
+  if (!native_lease->RetainRecovery(&error)) return 1;
+  native_lease.reset();
+  if (!native_owner->recovery_pending() || native_owner->Shutdown(&error) ||
+      !native_owner->Recover(&error, &path) || Read(config_path) != changed ||
+      !native_owner->Shutdown(&error) ||
+      !native_owner->ObserveActive(&active, &error) || active) return 1;
+  dependencies = retained.lock(); // Reacquire only for observed test jail cleanup.
+  native_owner.reset(); if (!dependencies) return 1;
+  std::cout << "PASS: reusable pinned native bootstrap is nonmutating, retains authority and explicitly recovers/stops\n";
   if (!service.SetActive(false, &error) || !owned.Stop(owned.helper) || jail_remove(owned.jid) < 0) {
     std::cerr << error << '\n'; return 1;
   }

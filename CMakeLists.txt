@@ -181,6 +181,7 @@ add_library(dangd_ntp_plugin MODULE
   plugins/ntp/src/freebsd/ntpd_transaction.cc
   plugins/ntp/src/freebsd/ntpd_action_adapter.cc
   plugins/ntp/src/freebsd/ntpd_context.cc
+  plugins/ntp/src/freebsd/ntpd_owned.cc
   plugins/ntp/src/ntp_adapter.cc
   plugins/ntp/src/ntp_config.cc
   plugins/ntp/src/ntp_plugin.cc
@@ -552,6 +553,7 @@ if(BUILD_TESTING)
       plugins/ntp/src/freebsd/ntpd_config.cc plugins/ntp/src/freebsd/ntpd_deployment.cc
       plugins/ntp/src/freebsd/ntpd_transaction.cc)
     target_sources(ntp_ntpd_vnet_native_test PRIVATE
+      plugins/ntp/src/freebsd/ntpd_owned.cc
       plugins/ntp/src/ntp_outcome.cc
       plugins/ntp/src/freebsd/ntpd_context.cc
       plugins/ntp/src/freebsd/ntpd_action_adapter.cc plugins/ntp/src/freebsd/adapter_freebsd.cc

@@ -9,6 +9,17 @@ All notable changes to the external dangd plugin collection are recorded here.
 
 ### Changed
 
+- Added reusable, nonmutating FreeBSD ntpd owner construction: pin root-owned
+  executable/directory, own stable child storage and retain confinement/probe
+  resources behind the existing deployment context. Added provider-neutral
+  read-only clock-denied-jail preflight using the same native policy check as
+  launch. Missing lifetime/probe, invalid timeout/jail or unsafe directory fails
+  closed. Native actions/recovery/shutdown remain explicit; ordinary activation
+  is not enabled. All 56 local groups, Linux/FreeBSD policy/loaded contracts,
+  harmless FreeBSD clock-grant refusal and real VNET owner lifetime/recovery plus
+  prior loaded-native mode pass. Production bootstrap/endpoint provenance,
+  Linux native owner integration, durability, unload and readback remain open.
+
 - Extended loaded-owner validation to real FreeBSD base ntpd using a fixture-
   only retained native-service callback cookie; no C++ owner crosses dlopen.
   Prevalidated pinned executable/process/jail/probe resources survive setup-owner

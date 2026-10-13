@@ -797,6 +797,38 @@ ordinary production deployment/adoption, unresolved-work safe unload, durable
 recovery or semantic/NMDA publication. Startup INIT responsiveness is not time
 synchronization; ntpd clock operations remain denied by the jail.
 
+### Reusable native owner bootstrap
+
+`CreateOwnedNtpdContext(NtpdOwnedPolicy, error)` assembles the native resource
+bundle instead of requiring callers to construct borrowed lifecycle pieces.
+It pins root-owned `/usr/sbin/ntpd` and the dedicated directory, stores an empty
+foreground child record at a stable address, constructs process/readiness
+services and anchors the caller's confinement/probe resource owner. It validates
+positive clock-denied jail authority through the shared read-only
+`ValidateClockDeniedJail` preflight; launch repeats the retained-descriptor policy
+check before fork and inside the child. Missing lifetime/probe, invalid timeout,
+unconfined/unsupported platform, unsafe path or clock grant is refused.
+
+Construction never launches, probes, writes configuration or changes jail policy.
+Actions on the returned context do the existing explicit native work. Caller
+must supply an exclusive loopback endpoint inside the jail and a probe running
+in that same namespace. The native prefix is trusted deployment policy, not XML;
+the temporary-ancestor exception is solely for explicit disposable testing.
+The factory neither creates a jail nor adopts an existing daemon, certifies
+configuration contents, or eliminates external-root policy/path changes. Keep
+the context until recovery and observed shutdown complete; destruction is not
+shutdown, force escalation or durable recovery.
+
+The real FreeBSD VNET test transfers exclusive use only after stopping the prior
+owned daemon. Negative bootstrap policies are refused, construction leaves bytes
+and activity unchanged and does not consume its injected readiness probe, then
+acceptance/release and recovery/retry succeed after the previous context owner
+is dropped. Explicit shutdown reaps the new child before jail cleanup. This
+proves the reusable constructor independently of the earlier loaded-owner test;
+ordinary module bootstrap still supplies no owner. Linux chrony owner assembly,
+production policy/endpoint integration, durable/admin recovery, unload safety
+and semantic operational publication remain separate work.
+
 `CreateNtpdContextAdapter` takes a shared deployment context and frozen before/
 proposed configurations. It acquires one exclusive lease, checks native snapshot
 and action order, and copies internal checkpoint acknowledgements into stable

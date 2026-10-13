@@ -12,6 +12,13 @@ struct LaunchedProcess {
   int descriptor = -1;
   pid_t pid = -1;
 };
+/** Read-only FreeBSD clock-denial preflight, without forking or changing a jail.
+ * Requires a positive jail ID and rejects either clock grant or unsupported
+ * platforms/kernels. Pins/checks/closes a temporary descriptor; it is a snapshot,
+ * not lifetime authority. Caller retains the jail and keeps policy unchanged.
+ * Launch repeats the check with retained authority and again inside the child.
+ */
+[[nodiscard]] bool ValidateClockDeniedJail(int jail, std::string* error);
 /**
  * Execute a caller-validated, readable ELF descriptor without a shell.
  *

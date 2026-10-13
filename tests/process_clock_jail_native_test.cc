@@ -72,7 +72,8 @@ int main(int argc, char** argv) {
   std::string error;
   dang::ntp::ProcessTimeService service(owned.executable,
       {argv[1], ready, "--clock-jail"}, owned.child, 3s, owned.jid);
-  if (!service.SetActive(true, &error)) { std::cerr << error << '\n'; return 1; }
+  if (!dang::native::ValidateClockDeniedJail(owned.jid, &error) ||
+      !service.SetActive(true, &error)) { std::cerr << error << '\n'; return 1; }
   const auto deadline = std::chrono::steady_clock::now() + 3s;
   while (!std::filesystem::exists(ready) && std::chrono::steady_clock::now() < deadline)
     std::this_thread::sleep_for(5ms);
@@ -82,6 +83,7 @@ int main(int argc, char** argv) {
   std::cout << "PASS: child attested jailed state; launcher checked clock denial; child stopped/reaped\n";
   for (const auto& permissions : {std::pair{1,0}, std::pair{0,1}}) {
     if (!Permissions(owned.jid, permissions.first, permissions.second) ||
+        dang::native::ValidateClockDeniedJail(owned.jid, &error) ||
         service.SetActive(true, &error) || owned.child.descriptor != -1 || owned.child.pid != -1)
       return 1;
     if (!service.SetActive(false, &error)) return 1;
