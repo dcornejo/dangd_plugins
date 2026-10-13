@@ -9,6 +9,15 @@ All notable changes to the external dangd plugin collection are recorded here.
 
 ### Changed
 
+- Recorded the common host's ABI v10 prepared-outcome contract and explicit
+  worker delivery of accepted, aborted and recovery-required notifications.
+  Live acknowledgement retries preserve opaque handle/outcome identity, block
+  new work and never turn accepted decisions into rollback. All 493 local core
+  tests, 53 plugin groups and nineteen focused tests on each native platform
+  pass. NTP still exports ABI v7; provider adoption, durable recovery, safe
+  unload and actual operational readback remain open. Production selection
+  stays closed; no NTP-specific host hook or daemon activation is added.
+
 - Updated the NTP registration boundary after the common host runtime began
   retaining successful preparations/action plans through datastore persistence
   and accepting them through generic CommitPrepared. Release still carries no

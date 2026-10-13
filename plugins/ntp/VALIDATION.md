@@ -394,6 +394,30 @@ reconciliation until explicit runtime commit/abort. Native Linux/FreeBSD host
 runtime validation of this new seam has not yet been rerun; the earlier NTP
 native dependency tests are a separate recorded checkpoint.
 
+## 2026-10-12: explicit common ABI v10 outcomes
+
+The common host now exports ABI v10 with required prepared_outcome bookkeeping
+before release. Explicit accepted, aborted and recovery-required decisions are
+sent over the copied worker protocol rather than reusing release-only Abort for
+acceptance. Failed acknowledgement retains the same opaque handle and immutable
+outcome, blocks new work and supports live retry. Accepted pending decisions
+cannot become aborts. Failed worker abort acknowledgement is reported; failed
+native compensation conservatively notifies affected providers of recovery.
+
+All 493 local core tests and 53 external-plugin groups pass. Fresh native
+dangd_tests builds on Linux VM 6101 and FreeBSD VM 6201 each pass nineteen
+focused generic outcome/lifetime/persistence tests, including actual worker
+dispatch and injected native fixture rollback/acknowledgement failures. Builds
+retain existing compiler initializer warnings. This is not a live time-daemon
+or complete native host regression rerun; earlier NTP VNET evidence is separate.
+Normal services and management interfaces were not changed by these fixtures.
+
+NTP still exports ABI v7 and has not wired its persistent context to the new
+outcome callback. Provider adoption, administrative retry, durable obligations,
+uncertain worker loss/restart, safe unload/shutdown and actual native semantic
+readback remain open. No production NTP registration or RFC conformance claim
+is added; no provider-specific dangd branch is introduced.
+
 ## Infrastructure boundary
 
 With explicit approval, a narrow Proxmox INPUT exception now allows only

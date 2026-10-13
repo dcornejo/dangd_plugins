@@ -719,10 +719,14 @@ as well as aborted/rejected work. The host now retains successful plans and
 preparations through persistence, accepting them via generic runtime
 `CommitPrepared` after the existing backend decision notification. Abort
 compensates retained actions before release. This fixes the earlier premature
-release but supplies no terminal outcome to the plugin/worker callback. Therefore
+release. ABI v10 now supplies accepted/aborted/recovery-required acknowledgements
+and copied worker dispatch, retaining failed acknowledgements for immutable live
+retry. NTP still exports ABI v7 and has not adopted that callback or registered
+a production deployment. Therefore
 neither `release`, all-applied checkpoints nor reconciliation success may be
-treated as authorization to call `NtpdPreparedLease::Complete`. A generalized
-contract must retain recovery authority through the real commit decision and
-communicate terminal acceptance versus abort/recovery, including persistence
-failure and worker loss. No NTP-specific host hook or undocumented signal is
-introduced; production registration remains disabled until this exists.
+treated as authorization to call `NtpdPreparedLease::Complete`. Adoption must
+map explicit acceptance to Complete, completed compensation to release, and
+unresolved work to context-owned recovery. Durable obligation/restart recovery,
+administrative retry, safe unload and native operational readback remain open.
+No NTP-specific host hook or hidden signal is introduced; production
+registration remains disabled.
