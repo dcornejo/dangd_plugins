@@ -746,6 +746,26 @@ if(BUILD_TESTING)
     -Wall -Wextra -Wpedantic -Wconversion -Wshadow)
   add_test(NAME rfc9249_plugin_transaction_contract
     COMMAND ntp_plugin_contract_test $<TARGET_FILE:dangd_ntp_plugin>)
+  # Same source/callbacks with test-only bootstrap; never installed or packaged.
+  get_target_property(NTP_OWNER_SOURCES dangd_ntp_plugin SOURCES)
+  get_target_property(NTP_OWNER_LINKS dangd_ntp_plugin LINK_LIBRARIES)
+  add_library(ntp_plugin_owner_fixture MODULE ${NTP_OWNER_SOURCES} tests/ntp_plugin_owner_fixture.cc)
+  target_compile_features(ntp_plugin_owner_fixture PRIVATE cxx_std_20)
+  target_compile_definitions(ntp_plugin_owner_fixture PRIVATE DANG_NTP_TEST_OWNER=1)
+  target_include_directories(ntp_plugin_owner_fixture PRIVATE "${DANGD_INCLUDE_DIR}"
+    "${CMAKE_CURRENT_SOURCE_DIR}" "${CMAKE_CURRENT_BINARY_DIR}/generated")
+  target_link_libraries(ntp_plugin_owner_fixture PRIVATE ${NTP_OWNER_LINKS})
+  target_compile_options(ntp_plugin_owner_fixture PRIVATE -Wall -Wextra -Wpedantic -Wconversion -Wshadow)
+  set_target_properties(ntp_plugin_owner_fixture PROPERTIES PREFIX "")
+  add_executable(ntp_plugin_owner_test tests/ntp_plugin_owner_test.cc)
+  target_compile_features(ntp_plugin_owner_test PRIVATE cxx_std_20)
+  target_include_directories(ntp_plugin_owner_test PRIVATE "${DANGD_INCLUDE_DIR}")
+  target_link_libraries(ntp_plugin_owner_test PRIVATE "${CMAKE_DL_LIBS}")
+  target_compile_options(ntp_plugin_owner_test PRIVATE -Wall -Wextra -Wpedantic -Wconversion -Wshadow)
+  add_test(NAME rfc9249_loaded_persistent_owner
+    COMMAND ntp_plugin_owner_test $<TARGET_FILE:ntp_plugin_owner_fixture>)
+  add_test(NAME rfc9249_owner_bootstrap_refusal
+    COMMAND ntp_plugin_owner_test $<TARGET_FILE:ntp_plugin_owner_fixture> --missing-owner)
   set(DANG_NTP_DANGD_EXECUTABLE "${DANGD_ROOT}/build/dangd")
   set(DANG_NTP_WORKER_EXECUTABLE "${DANGD_ROOT}/build/dangd-plugin-worker")
   if(EXISTS "${DANG_NTP_DANGD_EXECUTABLE}" AND

@@ -482,6 +482,24 @@ evidence, not a loaded module with a registered production owner or NMDA state.
 Ordinary selection still has no context; production activation, durable recovery,
 administrator recovery dispatch and safe unload remain unfinished.
 
+## 2026-10-13: loaded module owner registration
+
+All 56 local plugin groups pass. On both Linux 6101 and FreeBSD 6201, the
+separate loaded-owner fixture passes accepted release, exclusive preparation,
+failed native undo, immutable/idempotent recovery acknowledgement, retained
+recovery after opaque handle release, blocked preparation/shutdown and explicit
+retry restoring accepted file bytes. Outcome/release add no lifecycle calls or
+file changes. A separate missing-owner bootstrap check refuses initialization.
+Ordinary loaded-module contracts pass and confirm no fixture control exports.
+
+The fixture compiles the actual module sources/callbacks with an injected
+managed-file/base-ntpd controller and fake lifecycle. It does not change normal
+services, guest clocks or interfaces, and is not installed/packaged. This is not
+new live daemon evidence (the earlier VNET test is a distinct checkpoint), nor
+Linux systemd/chrony behavior. Trusted production bootstrap, loaded live-daemon
+validation, unresolved-work unload safety, durable/admin recovery and semantic
+operational data remain unfinished. No provider-specific host hook is added.
+
 ## Infrastructure boundary
 
 With explicit approval, a narrow Proxmox INPUT exception now allows only

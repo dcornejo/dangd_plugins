@@ -6,8 +6,8 @@
  * Development-stage dangd ABI adapter for RFC 9249 transaction planning.
  *
  * The adapter exposes model discovery, preparation, validation, and generic
- * hardware-action ordering. Linux action execution is available only through
- * the explicit disposable-file/service test boundary; ordinary deployment
+ * hardware-action ordering. Native action execution is available only through
+ * explicit disposable-file/service test boundaries; ordinary deployment
  * and all operational publication remain fail closed during development.
  */
 
@@ -25,11 +25,22 @@
 #include "plugins/ntp/src/ntp_adapter.h"
 #include "plugins/ntp/src/ntp_config.h"
 #include "plugins/ntp/src/ntp_outcome.h"
+#include "plugins/ntp/src/freebsd/ntpd_context.h"
+#if defined(DANG_NTP_TEST_OWNER)
+// Only the separately built fixture supplies this bootstrap. Host integration
+// still uses the standard ABI; normal modules have no fixture control exports.
+namespace dang::ntp::test { std::shared_ptr<NtpdDeploymentContext> CreateOwner(); }
+#endif
 
 namespace {
 
 using dang::ntp::Config;
 using dang::ntp::PlannedAction;
+/** Module lifetime owner, distinct from preparation storage. Ordinary bootstrap
+ * supplies no deployment until trust, endpoint ownership and unload are ready.
+ */
+struct ModuleContext { std::shared_ptr<dang::ntp::NtpdDeploymentContext> owner; };
+ModuleContext module_context;
 
 struct Prepared {
   Config before;
@@ -97,7 +108,7 @@ int SourceAt(void*, std::size_t index, DangYangSourceV1* source,
   return 1;
 }
 
-int Prepare(void*, const DangTransactionV1* transaction, void** output,
+int Prepare(void* context, const DangTransactionV1* transaction, void** output,
             DangPluginErrorV1* error) {
   if (!transaction || !transaction->before_xml || !transaction->proposed_xml ||
       !output)
@@ -110,9 +121,15 @@ int Prepare(void*, const DangTransactionV1* transaction, void** output,
     return Fail(error, message, path);
   prepared->actions =
       dang::ntp::PlanChanges(prepared->before, prepared->proposed);
-  const char* requested = std::getenv("DANG_NTP_DAEMON");
-  prepared->adapter = dang::ntp::CreateNativeAdapter(
-      requested ? requested : "auto", &message, &path);
+  const auto* registered = static_cast<const ModuleContext*>(context);
+  if (registered && registered->owner) {
+    prepared->adapter = dang::ntp::CreateNtpdContextAdapter(registered->owner,
+        prepared->before, prepared->proposed, &message, &path);
+  } else {
+    const char* requested = std::getenv("DANG_NTP_DAEMON");
+    prepared->adapter = dang::ntp::CreateNativeAdapter(
+        requested ? requested : "auto", &message, &path);
+  }
   if (!prepared->adapter) return Fail(error, message, path);
   prepared->checkpoints.resize(prepared->actions.size());
   prepared->dependency_views.resize(prepared->actions.size());
@@ -281,7 +298,7 @@ int PreparedOutcome(void*, void* opaque, std::uint32_t outcome, DangPluginErrorV
 const DangPluginV7 prefix = {
     .v6 = {.v5 = {.v4 = {.v3 = {.v2 = {.v1 = {.abi_version = DANG_PLUGIN_ABI_V10,
                                               .plugin_name = "ietf-ntp",
-                                              .context = nullptr,
+                                              .context = &module_context,
                                               .yang_source_count = SourceCount,
                                               .yang_source_at = SourceAt,
                                               .dependency_count = nullptr,
@@ -316,4 +333,13 @@ const DangPluginV10 plugin = [] {
 
 }  // namespace
 
-extern "C" const DangPluginV10* dang_plugin_init_v10() { return &plugin; }
+extern "C" const DangPluginV10* dang_plugin_init_v10() {
+#if defined(DANG_NTP_TEST_OWNER)
+  static const bool ready = [] {
+    module_context.owner = dang::ntp::test::CreateOwner();
+    return static_cast<bool>(module_context.owner);
+  }();
+  if (!ready) return nullptr;  // Fixture failure must not fall back to ordinary selection.
+#endif
+  return &plugin;
+}

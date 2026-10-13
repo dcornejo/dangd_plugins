@@ -9,6 +9,15 @@ All notable changes to the external dangd plugin collection are recorded here.
 
 ### Changed
 
+- Added module-lifetime NTP deployment-owner selection in prepare. Ordinary
+  bootstrap still supplies no owner. A separate, non-installed module built
+  from the same sources registers an injected owner through the standard v10
+  initializer; failed fixture bootstrap refuses initialization. Loaded callbacks
+  prove acceptance/release, failed compensation, retained recovery and explicit
+  retry on Linux/FreeBSD. All 56 local groups and ordinary module contracts pass;
+  the ordinary module has no fixture controls. No production activation or new
+  live-daemon, durable-recovery, unload or operational-readback claim.
+
 - Connected NTP outcome guards to a bookkeeping-only native-adapter hook and
   added an explicit context-backed ntpd adapter. Native checkpoint authority
   remains deployment-owned; accepted completion, compensated/unused abort and

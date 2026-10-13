@@ -747,6 +747,30 @@ context adapter implements that hook. The module still constructs ordinary
 adapters without a persistent owner. This does not supply durable recovery or
 module-unload safety.
 
+### Loaded owner registration validation
+
+The module now has a module-lifetime context separate from prepared handles.
+Prepare selects the context-backed adapter only when that context already owns
+a deployment; ordinary bootstrap supplies none and retains its closed platform
+selection. A separately built `ntp_plugin_owner_fixture` uses the same plugin
+source/table/callbacks with test-only bootstrap. Its fake lifecycle and temporary
+file are injected internally before the standard v10 initializer exposes the
+table. Failed bootstrap returns no table, never silently falls back. Fixture
+controls and `DANG_NTP_OWNER_FIXTURE_FILE` exist only in this non-installed test
+module, not the ordinary module or dangd contract.
+
+`ntp_plugin_owner_test` loads the fixture and uses standard prepare, validate,
+hardware action, outcome and release callbacks. It proves exclusive preparation,
+accepted release with unchanged file/service-call count, failed reverse undo,
+immutable/idempotent recovery acknowledgement, recovery retention after opaque
+handle release, blocked new work/shutdown and explicit retry restoring accepted
+bytes. Shutdown completes before unloading. The ordinary module contract checks
+that fixture controls are absent. Both cases pass on Linux and FreeBSD; the
+Linux test deliberately exercises injected base-ntpd behavior, not systemd or
+chrony. This is loaded-ABI registration evidence with an injected lifecycle, not
+a live loaded daemon, safe unload with unresolved work, production trust or NMDA
+readback. Trusted native bootstrap and recovery/unload policy remain required.
+
 `CreateNtpdContextAdapter` takes a shared deployment context and frozen before/
 proposed configurations. It acquires one exclusive lease, checks native snapshot
 and action order, and copies internal checkpoint acknowledgements into stable

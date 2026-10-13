@@ -57,6 +57,7 @@ int main(int argc, char** argv) {
   }
   const DangPluginV1& base = plugin->v6.v5.v4.v3.v2.v1;
   bool valid =
+      dlsym(library, "dang_ntp_fixture_calls") == nullptr &&
       base.abi_version == DANG_PLUGIN_ABI_V10 && base.plugin_name && table->prepared_outcome &&
       std::string_view(base.plugin_name) == "ietf-ntp" &&
       base.yang_source_count(base.context) == 7 &&
