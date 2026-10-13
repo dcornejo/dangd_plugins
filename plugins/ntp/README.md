@@ -771,6 +771,32 @@ chrony. This is loaded-ABI registration evidence with an injected lifecycle, not
 a live loaded daemon, safe unload with unresolved work, production trust or NMDA
 readback. Trusted native bootstrap and recovery/unload policy remain required.
 
+### Live loaded FreeBSD owner validation
+
+On FreeBSD, the root-only `ntp_ntpd_vnet_native_test` accepts an optional absolute
+path to `ntp_plugin_owner_fixture.so`. The harness pins `/usr/sbin/ntpd` through
+deployment preflight and retains the fixed foreground argument vector, process
+descriptor, clock-denied private VNET jail and bounded loopback readiness probe.
+Only lo0 is configured, with no LAN interfaces or upstream sources. A fixture-
+only retained C callback cookie bridges that validated service into the module;
+no C++ ownership object crosses the dynamic library boundary. Incomplete,
+duplicate and post-initialization owner registrations are refused. The ordinary
+module exports none of these bootstrap/diagnostic controls.
+
+The setup owner is dropped after registration. Standard loaded v10 callbacks
+perform real native actions and accept the first configuration. On the reverse
+proposal a fixture-injected stop refusal prevents compensation; recovery-required
+retains the record through opaque preparation release, blocks new work/shutdown,
+and allows explicit retry to accepted bytes after the refusal is removed.
+Counters cover native activity and transition calls: outcome/release add neither,
+and do not alter file bytes. The module retains native storage throughout.
+Finally, observed shutdown stops/reaps the owned daemon, and the harness removes
+the private jail. The original direct-controller mode remains independently
+tested. This is live loaded-ABI evidence under explicit test bootstrap, not
+ordinary production deployment/adoption, unresolved-work safe unload, durable
+recovery or semantic/NMDA publication. Startup INIT responsiveness is not time
+synchronization; ntpd clock operations remain denied by the jail.
+
 `CreateNtpdContextAdapter` takes a shared deployment context and frozen before/
 proposed configurations. It acquires one exclusive lease, checks native snapshot
 and action order, and copies internal checkpoint acknowledgements into stable

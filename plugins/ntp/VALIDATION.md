@@ -500,6 +500,28 @@ Linux systemd/chrony behavior. Trusted production bootstrap, loaded live-daemon
 validation, unresolved-work unload safety, durable/admin recovery and semantic
 operational data remain unfinished. No provider-specific host hook is added.
 
+## 2026-10-13: real FreeBSD loaded owner lifetime
+
+All 56 local groups pass. Injected-lifecycle loaded-owner and ordinary contract
+checks pass on Linux and FreeBSD; the ordinary module has no native fixture
+registration export. The live FreeBSD harness now loads the same fixture with
+a retained service bridge over prevalidated pinned ntpd, foreground process
+record, clock-denied jail and bounded readiness probe. The setup strong owner
+is dropped after registration; native resources survive in the module owner.
+
+Actual loaded v10 callbacks pass acceptance/release and a failed reverse undo
+using an injected stop refusal. Recovery-required acknowledgement is immutable
+and idempotent; outcome/release perform no native lifecycle calls or file edits.
+Pending recovery blocks new prepare/shutdown and survives opaque-handle release.
+Explicit retry restores accepted bytes. Incomplete, duplicate and post-bootstrap
+registrations are refused. Observed shutdown reaps the daemon; the private VNET
+is removed and the final jail listing is empty. The direct-controller harness
+mode also passes again. Only private lo0 is used and clock grants remain denied;
+3/0/false startup response is not synchronization. No management/normal service
+or Proxmox changes. This closes the live loaded FreeBSD test-boundary proof,
+not ordinary production bootstrap, live Linux chrony owner integration, durable/
+admin recovery, unresolved-work unload or semantic operational readback.
+
 ## Infrastructure boundary
 
 With explicit approval, a narrow Proxmox INPUT exception now allows only

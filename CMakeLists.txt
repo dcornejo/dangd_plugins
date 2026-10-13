@@ -558,7 +558,7 @@ if(BUILD_TESTING)
       plugins/ntp/src/ntp_adapter.cc plugins/ntp/src/ntp_config.cc)
     target_compile_features(ntp_ntpd_vnet_native_test PRIVATE cxx_std_20)
     target_include_directories(ntp_ntpd_vnet_native_test PRIVATE "${DANGD_INCLUDE_DIR}" "${CMAKE_CURRENT_SOURCE_DIR}")
-    target_link_libraries(ntp_ntpd_vnet_native_test PRIVATE pthread LibXml2::LibXml2)
+    target_link_libraries(ntp_ntpd_vnet_native_test PRIVATE pthread LibXml2::LibXml2 "${CMAKE_DL_LIBS}")
     target_compile_options(ntp_ntpd_vnet_native_test PRIVATE -Wall -Wextra -Wpedantic -Wconversion -Wshadow)
     add_executable(process_clock_jail_native_test tests/process_clock_jail_native_test.cc
       plugins/ntp/src/process_time_service.cc plugins/common/process_launch.cc

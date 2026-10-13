@@ -27,6 +27,7 @@
 #include <iterator>
 #include <cstring>
 #include <thread>
+#include <dlfcn.h>
 #include "plugins/common/process_descriptor.h"
 #include "plugins/common/process_release.h"
 #include "plugins/ntp/src/process_time_service.h"
@@ -37,6 +38,7 @@
 #include "plugins/ntp/src/freebsd/ntpd_action_adapter.h"
 #include "plugins/ntp/src/freebsd/ntpd_context.h"
 #include "plugins/ntp/src/ntp_outcome.h"
+#include "tests/ntp_native_owner_fixture.h"
 
 namespace {
 using namespace std::chrono_literals;
@@ -197,11 +199,119 @@ struct Dependencies {
   std::unique_ptr<dang::ntp::ProcessTimeService> lifecycle;
   std::unique_ptr<dang::ntp::ReadyTimeService> service;
 };
+/** Retained C callback cookie; no STL ownership object crosses module boundary.
+ * Only the fixture anchor keeps this cookie/resources after setup releases them.
+ */
+struct NativeCookie {
+  std::shared_ptr<Dependencies> resources;
+  unsigned references = 1;
+  std::string error;
+};
+void RetainCookie(void* value) { ++static_cast<NativeCookie*>(value)->references; }
+void ReleaseCookie(void* value) {
+  auto* cookie = static_cast<NativeCookie*>(value);
+  if (--cookie->references == 0) delete cookie;
+}
+int CookieActive(void* value, int* active, const char** error) {
+  auto& cookie = *static_cast<NativeCookie*>(value); bool observed = false;
+  const bool ok = cookie.resources->service->Active(&observed, &cookie.error);
+  *active = observed ? 1 : 0; *error = cookie.error.c_str(); return ok;
+}
+int CookieSetActive(void* value, int active, const char** error) {
+  auto& cookie = *static_cast<NativeCookie*>(value);
+  const bool ok = cookie.resources->service->SetActive(active != 0, &cookie.error);
+  *error = cookie.error.c_str(); return ok;
+}
+/** Real loaded callbacks, using only prevalidated private-VNET resources.
+ * The special registration export is fixture bootstrap, never a host feature.
+ * Returns with the daemon explicitly stopped; caller removes the owned jail.
+ */
+bool LoadedOwner(const char* module_path, std::shared_ptr<Dependencies>& resources,
+                 const std::string& envelope) {
+  void* module = dlopen(module_path, RTLD_NOW | RTLD_LOCAL);
+  if (!module) { std::cerr << dlerror() << '\n'; return false; }
+  auto registration = reinterpret_cast<NtpRegisterNativeOwnerFixture>(dlsym(module, "dang_ntp_fixture_register_native"));
+  auto initialize = reinterpret_cast<DangPluginInitV10>(dlsym(module, "dang_plugin_init_v10"));
+  auto calls = reinterpret_cast<unsigned(*)()>(dlsym(module, "dang_ntp_fixture_calls"));
+  auto pending = reinterpret_cast<int(*)()>(dlsym(module, "dang_ntp_fixture_pending"));
+  auto recover = reinterpret_cast<int(*)()>(dlsym(module, "dang_ntp_fixture_recover"));
+  auto shutdown = reinterpret_cast<int(*)()>(dlsym(module, "dang_ntp_fixture_shutdown"));
+  auto refuse = reinterpret_cast<void(*)(int)>(dlsym(module, "dang_ntp_fixture_refuse_stop"));
+  if (!registration || !initialize || !calls || !pending || !recover || !shutdown || !refuse) return false;
+  const auto file = resources->owned.root + "/managed.conf";
+  auto* cookie = new NativeCookie{resources, 1, {}};
+  NtpNativeOwnerFixtureV1 input{file.c_str(), envelope.c_str(), cookie, RetainCookie,
+                               ReleaseCookie, CookieActive, CookieSetActive};
+  auto incomplete = input; incomplete.active = nullptr;
+  if (registration(&incomplete) || cookie->references != 1) {
+    ReleaseCookie(cookie); return false;
+  }
+  const bool registered = registration(&input) != 0;
+  if (registered && registration(&input)) { ReleaseCookie(cookie); return false; }
+  ReleaseCookie(cookie);
+  if (!registered) return false;
+  const auto* table = initialize(); if (!table) return false;
+  if (registration(&input)) return false;  // Cannot replace an exposed owner.
+  std::weak_ptr<Dependencies> retained = resources;
+  resources.reset(); // Module context now pins lifecycle, descriptors, jail and probe.
+  if (retained.expired()) return false;
+  const auto& base = table->v9.v8.v7.v6.v5.v4.v3.v2.v1;
+  const auto& hardware = table->v9.v8.v7.v6.v5.v4;
+  const std::string before = "<config><ntp xmlns=\"urn:ietf:params:xml:ns:yang:ietf-ntp\"/></config>";
+  const std::string proposed = "<config><ntp xmlns=\"urn:ietf:params:xml:ns:yang:ietf-ntp\"><unicast-configuration><address>127.0.0.2</address><type>uc-server</type></unicast-configuration></ntp></config>";
+  std::string accepted;
+  DangPluginErrorV1 error{};
+  for (bool accept : {true, false}) {
+    DangTransactionV1 transaction{accept ? before.c_str() : proposed.c_str(),
+                                accept ? proposed.c_str() : before.c_str(), "[]"};
+    void* prepared = nullptr;
+    struct ReleasePrepared {
+      const DangPluginV1& base;
+      void*& prepared;
+      ~ReleasePrepared() { if (prepared) base.release(base.context, prepared); }
+    } release_prepared{base, prepared};
+    if (!base.prepare(base.context, &transaction, &prepared, &error) ||
+        !base.validate(base.context, prepared, &error)) return false;
+    std::vector<std::string> ids;
+    for (std::size_t i = 0; i < hardware.hardware_action_count(base.context, prepared); ++i) {
+      DangHardwareActionV1 action{};
+      if (!hardware.hardware_action_at(base.context, prepared, i, &action, &error)) return false;
+      ids.emplace_back(action.action_id);
+      if (!hardware.apply_hardware_action(base.context, prepared, ids.back().c_str(), &error)) return false;
+    }
+    if (ids.empty()) return false;
+    if (!accept) {
+      refuse(1);
+      if (hardware.rollback_hardware_action(base.context, prepared, ids.back().c_str(), &error)) return false;
+    }
+    const auto count = calls(); const auto image = Read(file);
+    const auto outcome = accept ? DANG_PREPARED_ACCEPTED_V1 : DANG_PREPARED_RECOVERY_REQUIRED_V1;
+    if (!table->prepared_outcome(base.context, prepared, outcome, &error) ||
+        !table->prepared_outcome(base.context, prepared, outcome, &error) ||
+        table->prepared_outcome(base.context, prepared, DANG_PREPARED_ABORTED_V1, &error)) return false;
+    base.release(base.context, prepared);
+    prepared = nullptr;
+    if (calls() != count || Read(file) != image || retained.expired()) return false;
+    if (accept) { accepted = image; if (pending()) return false; }
+    else {
+      void* blocked = nullptr;
+      if (!pending() || shutdown() || recover() || base.prepare(base.context, &transaction, &blocked, &error)) return false;
+      refuse(0);
+      if (!recover() || pending() || Read(file) != accepted) return false;
+    }
+  }
+  if (!shutdown()) return false;
+  // Reacquire solely for explicit test jail cleanup after observed native stop.
+  resources = retained.lock(); if (!resources) return false;
+  dlclose(module);
+  std::cout << "PASS: loaded v10 callbacks retain real native owner through acceptance, failed undo and recovery\n";
+  return true;
+}
 }
 int main(int argc, char** argv) {
   if (geteuid() != 0 || argv[0][0] != '/') return 2;
   if (argc == 3) return Helper(argv[1], argv[2]);
-  if (argc != 1 || Jailed()) return 2;
+  if ((argc != 1 && argc != 2) || Jailed()) return 2;
   auto dependencies = std::make_shared<Dependencies>();
   auto& owned = dependencies->owned;
   dependencies->helper_program = argv[0];
@@ -252,6 +362,13 @@ int main(int argc, char** argv) {
   if (!service.SetActive(true, &error)) { std::cerr << error << '\n'; return 1; }
   std::cout << "PASS: actual base ntpd responds only through private-VNET loopback probe\n";
   std::cout << "Observed leap/stratum/synchronized: " << Read(owned.root + "/response") << '\n';
+  if (argc == 2) {
+    if (!LoadedOwner(argv[1], dependencies, envelope)) return 1;
+    if (!owned.Stop(owned.helper) || jail_remove(owned.jid) < 0) return 1;
+    owned.jid = -1;
+    std::cout << "PASS: loaded native owner stopped/reaped; private VNET removed\n";
+    return 0;
+  }
   dang::ntp::UnicastAssociation association;
   association.address = "127.0.0.2";
   association.type = "uc-server";

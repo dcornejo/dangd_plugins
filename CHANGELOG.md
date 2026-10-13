@@ -9,6 +9,17 @@ All notable changes to the external dangd plugin collection are recorded here.
 
 ### Changed
 
+- Extended loaded-owner validation to real FreeBSD base ntpd using a fixture-
+  only retained native-service callback cookie; no C++ owner crosses dlopen.
+  Prevalidated pinned executable/process/jail/probe resources survive setup-owner
+  release, native actions, acceptance, failed undo and recovery-required release.
+  Explicit retry restores accepted bytes; observed shutdown and jail cleanup
+  pass. Reject incomplete/duplicate/post-bootstrap registration and verify that
+  the ordinary module has no registration controls. All 56 local groups and
+  Linux/FreeBSD injected-owner contracts pass. Direct FreeBSD live mode also
+  passes. Production bootstrap, Linux live owner integration, durability, unload
+  and semantic state remain open; no normal services/interfaces/clocks changed.
+
 - Added module-lifetime NTP deployment-owner selection in prepare. Ordinary
   bootstrap still supplies no owner. A separate, non-installed module built
   from the same sources registers an injected owner through the standard v10

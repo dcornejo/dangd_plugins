@@ -181,6 +181,8 @@ only with one another. Packaging does not weaken dangd's duplicate-owner check.
   bookkeeping to that owner. Ordinary deployment construction remains unwired.
   A separate loaded test module now registers an injected owner and exercises
   acceptance/recovery through the same ABI callbacks on Linux and FreeBSD.
+  That fixture also passes with real base ntpd in a clock-denied FreeBSD VNET,
+  retaining validated native resources after the setup owner is dropped.
 
 - `ntp` has a pinned, schema-validated RFC 9249
   `ietf-ntp@2022-07-05` foundation, a side-effect-free configuration parser and
