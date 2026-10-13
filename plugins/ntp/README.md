@@ -733,6 +733,17 @@ registration remains disabled.
 
 ### NTP outcome acknowledgement guards
 
+The deployment lease now provides explicit `RetainRecovery` bookkeeping for a
+future registered recovery-required callback. It hands the exclusive claim back
+to the context while retaining the entire attempted record and native dependency
+anchor. It does not compensate, read activity, probe, or touch files. Repeats are
+idempotent even after recovery/new preparation; unused, accepted or compensated
+leases cannot be reclassified. Explicit `Recover` owns all native undo. Keep the
+deployment owner alive after releasing the lease. This primitive is tested with
+failed capture/undo and real FreeBSD clock-denied VNET ntpd, but is not yet wired
+into the loaded module's outcome callback or ordinary platform factory. It does
+not supply durable recovery or module-unload safety.
+
 `PreparedOutcomeState` freezes the first valid host outcome without performing
 native I/O. Acceptance requires successful provider validation, every planned
 checkpoint acknowledged with its exact action identity, and no compensation

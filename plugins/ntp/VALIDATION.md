@@ -445,6 +445,23 @@ Persistent deployment registration, durable obligations/admin recovery retry,
 safe unload and actual semantic/NMDA readback remain unfinished. This adds no
 production activation or RFC compliance claim.
 
+## 2026-10-12: explicit deployment recovery handoff
+
+All 54 local plugin groups pass. Fourteen action/controller tests pass on each
+Linux and FreeBSD guest (nine controller cases). New tests prove no service/file
+mutation during explicit handoff, failed-capture retention, failed-undo retry,
+unused/completed/compensated refusal, and stale-handle isolation after recovery.
+These use managed files and an injected lifecycle on both platforms.
+
+The real FreeBSD ntpd harness also passes explicit handoff/idempotence, lease
+release, blocked new work/observation/shutdown and recovery to accepted file bytes
+and responsiveness using context-retained dependencies. Its owned daemon/helper
+are stopped/reaped and VNET jail removed; the final jail listing is empty.
+Only private loopback is used and clock grants remain denied. Startup response
+3/0/false does not mean synchronization. No normal service/interface is changed.
+This is direct controller evidence, not loaded-ABI registration or operational
+state evidence. Production activation, durable recovery and unload remain open.
+
 ## Infrastructure boundary
 
 With explicit approval, a narrow Proxmox INPUT exception now allows only

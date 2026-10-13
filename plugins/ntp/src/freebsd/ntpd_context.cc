@@ -97,6 +97,23 @@ bool NtpdPreparedLease::Rollback(std::string* error, std::string* path) {
   if (!Undo(*state_, error, path)) return false;
   released_ = true; return true;
 }
+bool NtpdPreparedLease::RetainRecovery(std::string* error) {
+  std::lock_guard lock(state_->mutex);
+  // Consult handle-local terminal state first: an old handle must never touch
+  // a newer record installed after explicit recovery completed.
+  if (recovery_transferred_) return true;
+  if (released_ || !state_->record)
+    return Fail("ntpd lease cannot transfer recovery after completion or compensation", error);
+  bool attempted = false;
+  for (const auto& checkpoint : state_->record->checkpoints)
+    attempted = attempted || !checkpoint.action_id.empty();
+  if (!attempted) return Fail("ntpd unused lease has no recovery work to retain", error);
+  state_->record->failed = true;
+  state_->claimed = false;
+  recovery_transferred_ = true;
+  released_ = true;
+  return true;
+}
 NtpdDeploymentContext::NtpdDeploymentContext(std::unique_ptr<TimeService> service,
     std::string path, std::string prefix, std::shared_ptr<void> dependency_owner)
     : state_(std::make_shared<NtpdContextState>()) {

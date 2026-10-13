@@ -304,7 +304,7 @@ int main(int argc, char** argv) {
   if (!service.Active(&active, &error) || !active) return 1;
   std::cout << "PASS: ordered NativeAdapter actions and owned checkpoints drive real daemon rollback\n";
   // The deployment controller survives acceptance and prepared-handle release.
-  // A later abandoned mutation retains its own before-image, not caller memory.
+  // A later explicit recovery handoff retains its before-image, not caller memory.
   dang::ntp::NtpdDeploymentContext context(
       std::make_unique<BorrowedService>(service), config_path, envelope, dependencies);
   std::weak_ptr<Dependencies> retained = dependencies;
@@ -325,13 +325,18 @@ int main(int argc, char** argv) {
     (void)action;
     if (!lease->ApplyNext(&error, &path)) return 1;
   }
+  // Bookkeeping handoff must preserve the currently running daemon/file. This
+  // is direct controller evidence, not a registered ABI outcome callback test.
+  if (!lease->RetainRecovery(&error) || !lease->RetainRecovery(&error) ||
+      !context.recovery_pending() || Read(config_path) != original ||
+      !service.Active(&active, &error) || !active || lease->Complete(&error)) return 1;
   lease.reset();
   if (!context.recovery_pending() || Read(config_path) != original ||
       context.Prepare(model, previous, &error, &path) ||
       context.ObserveActive(&active, &error) || context.Shutdown(&error)) return 1;
   if (!context.Recover(&error, &path) || context.recovery_pending() ||
       Read(config_path) != changed || !context.ObserveActive(&active, &error) || !active) return 1;
-  std::cout << "PASS: deployment survives completed lease; abandoned lease blocks mutation and explicitly recovers\n";
+  std::cout << "PASS: explicit recovery handoff preserves daemon/file across lease release and recovers\n";
   std::cout << "PASS: dependency bundle retains pinned executable, process/jail records and probe after caller release\n";
   if (!context.Shutdown(&error)) return 1;
   if (!service.SetActive(false, &error) || !owned.Stop(owned.helper) || jail_remove(owned.jid) < 0) {

@@ -174,6 +174,9 @@ only with one another. Packaging does not weaken dangd's duplicate-owner check.
   The context can pin a caller-defined native dependency bundle. The generic
   ABI v10 outcome contract now exists, but persistent native ownership/recovery
   registration and actual semantic readback still remain to be wired.
+  Explicit bookkeeping-only recovery handoff now retains attempted native work
+  across lease release; it passes controller tests and a real FreeBSD VNET test.
+  This is a registration primitive, not an enabled production outcome callback.
 
 - `ntp` has a pinned, schema-validated RFC 9249
   `ietf-ntp@2022-07-05` foundation, a side-effect-free configuration parser and

@@ -9,6 +9,14 @@ All notable changes to the external dangd plugin collection are recorded here.
 
 ### Changed
 
+- Added explicit bookkeeping-only ntpd lease recovery handoff. Attempted native
+  records remain deployment-owned after release; retries cannot affect newer
+  leases, and unused/completed/compensated work cannot be reclassified. All 54
+  local groups and fourteen action/controller cases per Linux/FreeBSD pass.
+  Real clock-denied FreeBSD VNET ntpd handoff/recovery/cleanup also passes.
+  This prepares persistent owner registration; the loaded callback/factory
+  remain unregistered and production activation/readback stay disabled.
+
 - Adopted ABI v10 in the development NTP module, with immutable bookkeeping-only
   outcomes. Acceptance requires validation, complete exact action acknowledgements
   and no rollback attempt. Aborted/recovery notifications refuse unresolved

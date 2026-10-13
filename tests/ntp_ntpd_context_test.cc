@@ -55,6 +55,7 @@ TEST_F(ContextTest, ExclusiveLeaseAndCompletionPreserveDeploymentLifetime) {
   EXPECT_FALSE(context->Shutdown(&error)); EXPECT_FALSE(context->Recover(&error, &path));
   for (const auto& action : lease->actions()) { (void)action; ASSERT_TRUE(lease->ApplyNext(&error, &path)) << error; }
   ASSERT_TRUE(lease->Complete(&error)); EXPECT_FALSE(lease->actions().empty());
+  EXPECT_FALSE(lease->RetainRecovery(&error));
   EXPECT_FALSE(lease->ApplyNext(&error, &path)); EXPECT_TRUE(lease->Rollback(&error, &path));
   lease.reset(); EXPECT_TRUE(service->active);
   ASSERT_TRUE(context->ObserveActive(&active, &error)); EXPECT_TRUE(active);
@@ -92,6 +93,44 @@ TEST_F(ContextTest, FailedCaptureCanBeReleasedAndRecoveredWithoutMutation) {
   lease.reset(); EXPECT_TRUE(context->recovery_pending());
   ASSERT_TRUE(context->Recover(&error, &path)); EXPECT_FALSE(context->recovery_pending());
   EXPECT_EQ(service->mutations, 0U); EXPECT_EQ(Read(), "original");
+}
+TEST_F(ContextTest, ExplicitRecoveryHandoffIsBookkeepingOnlyAndPinsFailedUndo) {
+  auto lease = context->Prepare(before, proposed, &error, &path); ASSERT_NE(lease, nullptr);
+  EXPECT_FALSE(lease->RetainRecovery(&error));  // Unused is not native uncertainty.
+  for (const auto& action : lease->actions()) { (void)action; ASSERT_TRUE(lease->ApplyNext(&error, &path)); }
+  service->refuse_stop = true;
+  EXPECT_FALSE(lease->Rollback(&error, &path));
+  const auto image = Read();
+  const auto count = service->mutations;
+  ASSERT_TRUE(lease->RetainRecovery(&error)) << error;
+  EXPECT_TRUE(lease->RetainRecovery(&error));
+  EXPECT_EQ(service->mutations, count); EXPECT_EQ(Read(), image);
+  EXPECT_TRUE(context->recovery_pending());
+  EXPECT_FALSE(lease->Complete(&error)); EXPECT_FALSE(lease->ApplyNext(&error, &path));
+  EXPECT_EQ(context->Prepare(before, proposed, &error, &path), nullptr);
+  EXPECT_FALSE(context->Shutdown(&error));
+  EXPECT_FALSE(context->Recover(&error, &path)); EXPECT_TRUE(context->recovery_pending());
+  service->refuse_stop = false;
+  ASSERT_TRUE(context->Recover(&error, &path)) << error;
+  EXPECT_EQ(Read(), "original"); EXPECT_TRUE(service->active);
+  auto next = context->Prepare(before, proposed, &error, &path); ASSERT_NE(next, nullptr);
+  const auto recovered_count = service->mutations;
+  // Stale acknowledgement/release cannot clear or reverse the newer lease.
+  EXPECT_TRUE(lease->RetainRecovery(&error)); EXPECT_TRUE(lease->Rollback(&error, &path));
+  lease.reset(); EXPECT_EQ(service->mutations, recovered_count);
+  EXPECT_FALSE(context->Recover(&error, &path));
+  ASSERT_TRUE(next->Rollback(&error, &path));
+  EXPECT_FALSE(next->RetainRecovery(&error));
+}
+TEST_F(ContextTest, ExplicitFailedCaptureHandoffSurvivesPreparedRelease) {
+  auto lease = context->Prepare(before, proposed, &error, &path); ASSERT_NE(lease, nullptr);
+  service->readable = false;
+  EXPECT_FALSE(lease->ApplyNext(&error, &path));
+  ASSERT_TRUE(lease->RetainRecovery(&error));
+  lease.reset(); EXPECT_TRUE(context->recovery_pending());
+  ASSERT_TRUE(context->Recover(&error, &path));
+  EXPECT_FALSE(context->recovery_pending()); EXPECT_EQ(service->mutations, 0U);
+  EXPECT_EQ(Read(), "original");
 }
 TEST_F(ContextTest, PartialApplyRollbackReleasesAndInvalidPolicyFailsClosed) {
   auto lease = context->Prepare(before, proposed, &error, &path); ASSERT_NE(lease, nullptr);

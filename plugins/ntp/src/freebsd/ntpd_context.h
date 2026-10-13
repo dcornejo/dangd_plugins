@@ -26,12 +26,26 @@ class NtpdPreparedLease {
   bool Complete(std::string* error);
   /** Reverse applied/failed stages; failure retains ownership for explicit retry. */
   bool Rollback(std::string* error, std::string* error_path);
+  /**
+   * Explicit bookkeeping-only handoff of attempted work to the deployment.
+   *
+   * This is the primitive a registered provider can use before acknowledging
+   * RECOVERY_REQUIRED. It releases the exclusive claim, not the native record:
+   * snapshots, adapter, checkpoints and dependency owner remain pinned until
+   * explicit Recover succeeds. No service/file/probe operation occurs here.
+   * An unused lease is refused (use an unused-abort path instead). Repeating a
+   * successful handoff is harmless, including after recovery/new preparation;
+   * completed or compensated leases cannot be reclassified as recovery work.
+   * The caller must keep the deployment owner alive after releasing this handle.
+   */
+  bool RetainRecovery(std::string* error);
  private:
   friend class NtpdDeploymentContext;
   explicit NtpdPreparedLease(std::shared_ptr<NtpdContextState> state);
   std::shared_ptr<NtpdContextState> state_;
   const std::vector<PlannedAction> actions_;
   bool released_ = false;
+  bool recovery_transferred_ = false;
 };
 /** Plugin-local long-lived lifecycle controller, with one exclusive lease.
  * Owns the supplied service object and pending native before-image beyond
@@ -70,7 +84,7 @@ class NtpdDeploymentContext {
   bool ObserveActive(bool* active, std::string* error);
   /** Explicit observed stop after all transaction/recovery obligations resolve. */
   bool Shutdown(std::string* error);
-  /** Whether a dropped attempted lease still owns an unresolved before-image. */
+  /** Whether a dropped or explicitly handed-off lease owns pending recovery. */
   bool recovery_pending() const;
  private:
   std::shared_ptr<NtpdContextState> state_;
