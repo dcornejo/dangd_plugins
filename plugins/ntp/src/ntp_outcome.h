@@ -8,8 +8,8 @@
 namespace dang::ntp {
 /** Freeze the first host decision, acknowledge only locally consistent state.
  * Does not invoke native apply/rollback, persist files or stop a service.
- * Unresolved recovery is refused until explicit compensation clears the owned
- * checkpoints: no production recovery owner is registered by this guard.
+ * Unresolved recovery is refused unless a supplied adapter actually transfers
+ * its record to a persistent owner. This guard never constructs/registers one.
  * Calls and checkpoint storage are serialized/owned by the prepared handle.
  */
 class PreparedOutcomeState {
@@ -17,7 +17,7 @@ class PreparedOutcomeState {
   bool Acknowledge(std::uint32_t outcome, bool validated,
       std::span<const PlannedAction> actions,
       std::span<const AdapterCheckpoint> checkpoints,
-      std::string* error, std::string* path);
+      std::string* error, std::string* path, NativeAdapter* owner = nullptr);
   bool CanApply() const { return outcome_ == 0 && !rollback_started_; }
   bool CanRollback() const { return !acknowledged_ && outcome_ != DANG_PREPARED_ACCEPTED_V1; }
   void RollbackStarted() { rollback_started_ = true; }

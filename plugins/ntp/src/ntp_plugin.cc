@@ -272,7 +272,8 @@ int PreparedOutcome(void*, void* opaque, std::uint32_t outcome, DangPluginErrorV
   auto* prepared = static_cast<Prepared*>(opaque);
   if (!prepared) return Fail(error, "the prepared RFC 9249 transaction is missing");
   if (!prepared->outcome.Acknowledge(outcome, prepared->validated, prepared->actions,
-                                     prepared->checkpoints, &message, &path))
+                                     prepared->checkpoints, &message, &path,
+                                     prepared->adapter.get()))
     return Fail(error, message, path);
   return 1;
 }

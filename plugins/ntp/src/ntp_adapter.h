@@ -18,6 +18,9 @@ enum class Platform { kUnsupported, kLinux, kFreeBsd };
 /** Native daemon family selected for one plugin transaction. */
 enum class Daemon { kUnavailable, kChrony, kNtpd };
 
+/** Plugin-local terminal decision; independent of the public host ABI layout. */
+enum class PreparedDisposition { kAccepted, kAborted, kRecoveryRequired };
+
 /** Immutable identity and readiness claims for one native adapter. */
 struct AdapterDescriptor {
   Platform platform = Platform::kUnsupported;
@@ -51,6 +54,18 @@ struct AdapterCheckpoint {
 class NativeAdapter {
  public:
   virtual ~NativeAdapter() = default;
+
+  /** Bookkeeping only: never apply/undo, perform I/O or stop a daemon here.
+   * Default adapters have no persistent recovery authority, so unresolved work
+   * must retain its prepared handle. Owners may override only when their native
+   * record really survives handle release. The outcome guard serializes retries.
+   */
+  virtual bool FinishPrepared(PreparedDisposition, bool unresolved,
+                              std::string* error) {
+    if (!unresolved) return true;
+    if (error) *error = "NTP native recovery remains unresolved; no registered recovery owner";
+    return false;
+  }
 
   [[nodiscard]] virtual const AdapterDescriptor& descriptor() const = 0;
   /** Reject daemon-specific semantic gaps before any action can run. */

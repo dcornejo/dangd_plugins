@@ -39,6 +39,11 @@ class NtpdPreparedLease {
    * The caller must keep the deployment owner alive after releasing this handle.
    */
   bool RetainRecovery(std::string* error);
+  /** Copy an internal checkpoint after an attempted action, never native I/O.
+   * Does not lend the internal address or permit caller mutation of authority.
+   * Refuses released leases and out-of-range indices.
+   */
+  bool CopyCheckpoint(std::size_t index, AdapterCheckpoint* output) const;
  private:
   friend class NtpdDeploymentContext;
   explicit NtpdPreparedLease(std::shared_ptr<NtpdContextState> state);
@@ -89,4 +94,12 @@ class NtpdDeploymentContext {
  private:
   std::shared_ptr<NtpdContextState> state_;
 };
+/** Explicit dependency-injected adapter over an existing deployment owner.
+ * Freezes one lease and maps generic native actions/outcomes onto it. Ordinary
+ * platform selection does not invoke this factory. The shared context remains
+ * caller-owned after prepared release and must outlive unresolved recovery.
+ */
+std::unique_ptr<NativeAdapter> CreateNtpdContextAdapter(
+    std::shared_ptr<NtpdDeploymentContext> owner, const Config& before,
+    const Config& proposed, std::string* error, std::string* error_path);
 }  // namespace dang::ntp

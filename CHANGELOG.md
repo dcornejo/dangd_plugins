@@ -9,6 +9,16 @@ All notable changes to the external dangd plugin collection are recorded here.
 
 ### Changed
 
+- Connected NTP outcome guards to a bookkeeping-only native-adapter hook and
+  added an explicit context-backed ntpd adapter. Native checkpoint authority
+  remains deployment-owned; accepted completion, compensated/unused abort and
+  recovery-required retention map to the lease lifecycle without native I/O in
+  outcome callbacks. Ordered action/mirror binding and reverse compensation are
+  checked. Ordinary module construction still does not register an owner.
+  All 54 local groups, nine outcome and fourteen action/controller cases per
+  Linux/FreeBSD, loaded module contracts and real clock-denied FreeBSD VNET
+  adapter acceptance/recovery/cleanup pass. No provider-specific dangd changes.
+
 - Added explicit bookkeeping-only ntpd lease recovery handoff. Attempted native
   records remain deployment-owned after release; retries cannot affect newer
   leases, and unused/completed/compensated work cannot be reclassified. All 54

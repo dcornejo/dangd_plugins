@@ -177,6 +177,8 @@ only with one another. Packaging does not weaken dangd's duplicate-owner check.
   Explicit bookkeeping-only recovery handoff now retains attempted native work
   across lease release; it passes controller tests and a real FreeBSD VNET test.
   This is a registration primitive, not an enabled production outcome callback.
+  An explicitly supplied context adapter now bridges ordered actions and outcome
+  bookkeeping to that owner. Ordinary deployment construction remains unwired.
 
 - `ntp` has a pinned, schema-validated RFC 9249
   `ietf-ntp@2022-07-05` foundation, a side-effect-free configuration parser and

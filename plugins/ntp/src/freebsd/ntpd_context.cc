@@ -114,6 +114,12 @@ bool NtpdPreparedLease::RetainRecovery(std::string* error) {
   released_ = true;
   return true;
 }
+bool NtpdPreparedLease::CopyCheckpoint(std::size_t index, AdapterCheckpoint* output) const {
+  std::lock_guard lock(state_->mutex);
+  if (released_ || !state_->record || !output || index >= state_->record->checkpoints.size()) return false;
+  *output = state_->record->checkpoints[index];
+  return true;
+}
 NtpdDeploymentContext::NtpdDeploymentContext(std::unique_ptr<TimeService> service,
     std::string path, std::string prefix, std::shared_ptr<void> dependency_owner)
     : state_(std::make_shared<NtpdContextState>()) {
@@ -161,5 +167,101 @@ bool NtpdDeploymentContext::Shutdown(std::string* error) {
 bool NtpdDeploymentContext::recovery_pending() const {
   std::lock_guard lock(state_->mutex);
   return state_->record && !state_->claimed;
+}
+namespace {
+/** Prepared adapter borrows no checkpoint authority from the host handle.
+ * The deployment's stable record performs native work; host checkpoints are
+ * acknowledgement mirrors only. Compensation reverses the entire shared native
+ * transaction once, then acknowledges remaining host actions in reverse order.
+ */
+class ContextAdapter final : public NativeAdapter {
+ public:
+  ContextAdapter(std::shared_ptr<NtpdDeploymentContext> owner,
+      std::unique_ptr<NtpdPreparedLease> lease, std::string before, std::string proposed)
+      : owner_(std::move(owner)), lease_(std::move(lease)), before_(std::move(before)),
+        proposed_(std::move(proposed)), bindings_(lease_->actions().size(), nullptr) {}
+  const AdapterDescriptor& descriptor() const override { return descriptor_; }
+  bool ValidateConfig(const Config& proposed, std::string* error, std::string* path) override {
+    std::string image;
+    return RenderNtpdConfig(proposed, &image, error, path) &&
+        (image == proposed_ || Fail("ntpd proposal differs from deployment lease", error));
+  }
+  bool ApplyAction(const Config& before, const Config& proposed, const PlannedAction& action,
+      AdapterCheckpoint* checkpoint, std::string* error, std::string* path) override {
+    if (path) *path = ActionPath(action.id);
+    std::string image;
+    if (!RenderNtpdConfig(before, &image, error, path) || image != before_ ||
+        !ValidateConfig(proposed, error, path)) return Fail("ntpd frozen snapshots changed", error);
+    if (!checkpoint || failed_ || rolled_back_ || !lease_ || next_ >= bindings_.size() ||
+        lease_->actions()[next_].id != action.id || !checkpoint->action_id.empty() ||
+        !checkpoint->before_image.empty() || checkpoint->applied)
+      return Fail("ntpd context action order or checkpoint is invalid", error);
+    bindings_[next_] = checkpoint;
+    const bool ok = lease_->ApplyNext(error, path);
+    // Include a failed attempt: it may already own native compensation state.
+    if (!lease_->CopyCheckpoint(next_, checkpoint)) return Fail("ntpd checkpoint copy failed", error);
+    ++next_; failed_ = !ok;
+    return ok;
+  }
+  bool RollbackAction(const Config&, const Config&, const PlannedAction& action,
+      AdapterCheckpoint* checkpoint, std::string* error, std::string* path) override {
+    if (path) *path = ActionPath(action.id);
+    if (!checkpoint || !lease_) return Fail("ntpd context rollback lease is missing", error);
+    std::size_t index = bindings_.size();
+    for (std::size_t i = 0; i < bindings_.size(); ++i)
+      if (lease_->actions()[i].id == action.id) { index = i; break; }
+    if (index == bindings_.size()) return Fail("ntpd rollback action is unknown", error);
+    if (!bindings_[index])
+      return checkpoint->action_id.empty() && checkpoint->before_image.empty() && !checkpoint->applied;
+    if (bindings_[index] != checkpoint || checkpoint->action_id != action.id)
+      return Fail("ntpd rollback checkpoint binding changed", error);
+    if (index >= next_ && checkpoint->before_image.empty() && !checkpoint->applied) return true;
+    if (next_ != index + 1) return Fail("ntpd rollback requires reverse action order", error);
+    failed_ = true;
+    if (!rolled_back_ && !lease_->Rollback(error, path)) return false;
+    rolled_back_ = true;
+    checkpoint->before_image.clear(); checkpoint->applied = false; --next_;
+    return true;
+  }
+  bool FinishPrepared(PreparedDisposition outcome, bool unresolved, std::string* error) override {
+    if (!lease_) return Fail("ntpd context lease already finalized", error);
+    if (outcome == PreparedDisposition::kAccepted) return lease_->Complete(error);
+    if (outcome == PreparedDisposition::kAborted && unresolved)
+      return Fail("ntpd abort requires completed compensation", error);
+    if (!rolled_back_ && next_ != 0) {
+      if (outcome != PreparedDisposition::kRecoveryRequired)
+        return Fail("ntpd attempted lease requires recovery handoff", error);
+      return lease_->RetainRecovery(error);
+    }
+    // Unused or already compensated leases: destruction is bookkeeping only.
+    lease_.reset(); return true;
+  }
+  bool OperationalXml(std::string*, std::string* error, std::string* path) override {
+    if (path) *path = "/ietf-ntp:ntp";
+    return Fail("ntpd context has no semantic operational readback", error);
+  }
+ private:
+  // Lease dies first, handing abandoned authority to the still-live owner.
+  std::shared_ptr<NtpdDeploymentContext> owner_;
+  std::unique_ptr<NtpdPreparedLease> lease_;
+  std::string before_, proposed_;
+  std::vector<AdapterCheckpoint*> bindings_;
+  std::size_t next_ = 0;
+  bool failed_ = false, rolled_back_ = false;
+  AdapterDescriptor descriptor_{Platform::kFreeBsd, Daemon::kNtpd, "freebsd", "ntpd", true, false};
+};
+}
+std::unique_ptr<NativeAdapter> CreateNtpdContextAdapter(
+    std::shared_ptr<NtpdDeploymentContext> owner, const Config& before,
+    const Config& proposed, std::string* error, std::string* path) {
+  if (path) *path = "/ietf-ntp:ntp";
+  if (!owner) { Fail("ntpd persistent deployment owner is missing", error); return nullptr; }
+  std::string before_image, proposed_image;
+  if (!RenderNtpdConfig(before, &before_image, error, path) ||
+      !RenderNtpdConfig(proposed, &proposed_image, error, path)) return nullptr;
+  auto lease = owner->Prepare(before, proposed, error, path);
+  if (!lease) return nullptr;
+  return std::make_unique<ContextAdapter>(std::move(owner), std::move(lease),
+      std::move(before_image), std::move(proposed_image));
 }
 }  // namespace dang::ntp

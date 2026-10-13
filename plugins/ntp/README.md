@@ -741,16 +741,33 @@ idempotent even after recovery/new preparation; unused, accepted or compensated
 leases cannot be reclassified. Explicit `Recover` owns all native undo. Keep the
 deployment owner alive after releasing the lease. This primitive is tested with
 failed capture/undo and real FreeBSD clock-denied VNET ntpd, but is not yet wired
-into the loaded module's outcome callback or ordinary platform factory. It does
-not supply durable recovery or module-unload safety.
+into an ordinary platform deployment. The module's outcome callback now routes
+through a plugin-local adapter finalization hook, and an explicitly supplied
+context adapter implements that hook. The module still constructs ordinary
+adapters without a persistent owner. This does not supply durable recovery or
+module-unload safety.
+
+`CreateNtpdContextAdapter` takes a shared deployment context and frozen before/
+proposed configurations. It acquires one exclusive lease, checks native snapshot
+and action order, and copies internal checkpoint acknowledgements into stable
+host-facing mirrors. It never transfers recovery authority into those mirrors.
+Reverse action rollback compensates the shared native transaction once, then
+clears mirror acknowledgements in reverse order. A failed rollback keeps the
+whole native record. After identity/validation checks, explicit acceptance calls
+lease completion; recovery-required calls the nonmutating handoff. An unresolved
+abort remains refused. Unused/completed compensation releases bookkeeping only.
+Keep the supplied context alive until explicit recovery/shutdown succeeds.
+The factory is dependency injection for trusted deployment construction/tests,
+not an environment-variable switch or a new host ABI feature.
 
 `PreparedOutcomeState` freezes the first valid host outcome without performing
 native I/O. Acceptance requires successful provider validation, every planned
 checkpoint acknowledged with its exact action identity, and no compensation
 attempt. An unused aborted preparation requires no validation. Aborted or
-recovery-required acknowledgement refuses any applied checkpoint or nonempty
-before-image: until a longer-lived recovery owner is actually registered, the
-host must retain the prepared object rather than silently discard native work.
+recovery-required acknowledgement refuses unresolved checkpoints for ordinary
+adapters. An explicitly supplied context adapter can acknowledge recovery only
+after retaining its full record. Without that owner, the host must retain the
+prepared object rather than silently discard native work.
 After explicit compensation clears its checkpoints, the same abort/recovery
 notification can be acknowledged. Outcomes cannot change on retry; forward
 actions close once an outcome is requested or compensation begins, and accepted
@@ -766,7 +783,7 @@ still fails closed. The development target exports only its v10 initializer;
 update development clients that previously loaded v7 directly.
 
 All 54 local test groups pass. Loaded-module discovery and contract tests pass
-on Linux and FreeBSD, as do six outcome guards using actual managed-file
+on Linux and FreeBSD, as do nine outcome tests using actual managed-file
 transactions with injected service lifecycle. Those unit tests explicitly link
 the FreeBSD action adapter on both platforms; they do not test a live Linux
 service or actual daemon synchronization. The native Linux systemd harness was

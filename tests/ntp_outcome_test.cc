@@ -8,13 +8,17 @@
 #include <unistd.h>
 #include "plugins/ntp/src/ntp_outcome.h"
 #include "plugins/ntp/src/freebsd/ntpd_action_adapter.h"
+#include "plugins/ntp/src/freebsd/ntpd_context.h"
 namespace dang::ntp {
 namespace {
 class Service final : public TimeService {
  public:
-  bool active = true, refuse_stop = false;
+  bool active = true, refuse_stop = false, readable = true;
   unsigned calls = 0;
-  bool Active(bool* value, std::string*) override { *value = active; return true; }
+  bool Active(bool* value, std::string* error) override {
+    if (!readable) { *error = "injected activity read failure"; return false; }
+    *value = active; return true;
+  }
   bool SetActive(bool value, std::string* error) override {
     ++calls;
     if (!value && refuse_stop) { *error = "injected stop refusal"; return false; }
@@ -47,7 +51,14 @@ class OutcomeTest : public testing::Test {
     return true;
   }
   bool Notify(std::uint32_t outcome, bool validated = true) {
-    return state.Acknowledge(outcome, validated, actions, checkpoints, &error, &path);
+    return state.Acknowledge(outcome, validated, actions, checkpoints, &error, &path, adapter.get());
+  }
+  void UsePersistentOwner() {
+    adapter.reset();
+    auto lifecycle = std::make_unique<Service>(); service = lifecycle.get();
+    owner = std::make_shared<NtpdDeploymentContext>(std::move(lifecycle), file);
+    adapter = CreateNtpdContextAdapter(owner, before, proposed, &error, &path);
+    ASSERT_NE(adapter, nullptr);
   }
   std::string Read() { std::ifstream in(file); return {std::istreambuf_iterator<char>(in), {}}; }
   Config before, proposed;
@@ -55,6 +66,7 @@ class OutcomeTest : public testing::Test {
   std::vector<AdapterCheckpoint> checkpoints;
   PreparedOutcomeState state;
   std::unique_ptr<NativeAdapter> adapter;
+  std::shared_ptr<NtpdDeploymentContext> owner;
   Service* service = nullptr;
   std::string root, file, error, path;
 };
@@ -66,6 +78,72 @@ TEST_F(OutcomeTest, FullyAcknowledgedAcceptanceDoesNotStopServiceOrChangeFiles) 
   EXPECT_EQ(service->calls, calls); EXPECT_EQ(Read(), image); EXPECT_TRUE(service->active);
   EXPECT_FALSE(state.CanApply()); EXPECT_FALSE(state.CanRollback());
   EXPECT_FALSE(Notify(DANG_PREPARED_ABORTED_V1));
+}
+TEST_F(OutcomeTest, PersistentAdapterAcceptanceReleasesLeaseNotDaemon) {
+  UsePersistentOwner(); ASSERT_NE(adapter, nullptr);
+  for (std::size_t i = 0; i < actions.size(); ++i) ASSERT_TRUE(Apply(i)) << error;
+  const auto image = Read(); const auto calls = service->calls;
+  ASSERT_TRUE(Notify(DANG_PREPARED_ACCEPTED_V1));
+  ASSERT_TRUE(Notify(DANG_PREPARED_ACCEPTED_V1));
+  adapter.reset(); EXPECT_EQ(Read(), image); EXPECT_EQ(service->calls, calls);
+  bool active = false; ASSERT_TRUE(owner->ObserveActive(&active, &error)); EXPECT_TRUE(active);
+  auto next = owner->Prepare(proposed, before, &error, &path); ASSERT_NE(next, nullptr);
+  next.reset(); ASSERT_TRUE(owner->Shutdown(&error));
+}
+TEST_F(OutcomeTest, PersistentAdapterRecoveryOutcomeSurvivesPreparedRelease) {
+  UsePersistentOwner(); ASSERT_NE(adapter, nullptr);
+  for (std::size_t i = 0; i < actions.size(); ++i) ASSERT_TRUE(Apply(i)) << error;
+  service->refuse_stop = true; EXPECT_FALSE(Undo());
+  const auto image = Read(); const auto calls = service->calls;
+  const auto identity = checkpoints.back().action_id;
+  checkpoints.back().action_id = "foreign-action";
+  EXPECT_FALSE(Notify(DANG_PREPARED_RECOVERY_REQUIRED_V1));
+  EXPECT_FALSE(owner->recovery_pending());  // No transfer before full identity validation.
+  checkpoints.back().action_id = identity;
+  ASSERT_TRUE(Notify(DANG_PREPARED_RECOVERY_REQUIRED_V1)) << error;
+  EXPECT_TRUE(Notify(DANG_PREPARED_RECOVERY_REQUIRED_V1));
+  EXPECT_FALSE(Notify(DANG_PREPARED_ABORTED_V1));
+  adapter.reset(); checkpoints.clear();
+  EXPECT_EQ(Read(), image); EXPECT_EQ(service->calls, calls);
+  EXPECT_TRUE(owner->recovery_pending()); EXPECT_FALSE(owner->Shutdown(&error));
+  EXPECT_EQ(owner->Prepare(before, proposed, &error, &path), nullptr);
+  EXPECT_FALSE(owner->Recover(&error, &path));
+  service->refuse_stop = false;
+  ASSERT_TRUE(owner->Recover(&error, &path)) << error;
+  EXPECT_EQ(Read(), "original"); EXPECT_TRUE(service->active);
+  ASSERT_TRUE(owner->Shutdown(&error));
+}
+TEST_F(OutcomeTest, PersistentAdapterCompensationAndBindingGuards) {
+  UsePersistentOwner(); ASSERT_NE(adapter, nullptr);
+  ASSERT_TRUE(Apply(0));
+  EXPECT_FALSE(Apply(0));  // Duplicate forward action is not silently replayed.
+  AdapterCheckpoint foreign = checkpoints[0];
+  EXPECT_FALSE(adapter->RollbackAction(before, proposed, actions[0], &foreign, &error, &path));
+  ASSERT_TRUE(Undo()) << error;
+  const auto calls = service->calls;
+  ASSERT_TRUE(Notify(DANG_PREPARED_ABORTED_V1)); adapter.reset();
+  EXPECT_FALSE(owner->recovery_pending()); EXPECT_EQ(service->calls, calls);
+  EXPECT_EQ(Read(), "original");
+  auto unused = CreateNtpdContextAdapter(owner, before, proposed, &error, &path);
+  ASSERT_NE(unused, nullptr);
+  PreparedOutcomeState unused_outcome;
+  std::vector<AdapterCheckpoint> empty(actions.size());
+  ASSERT_TRUE(unused_outcome.Acknowledge(DANG_PREPARED_ABORTED_V1, false,
+      actions, empty, &error, &path, unused.get()));
+  unused.reset(); EXPECT_FALSE(owner->recovery_pending());
+  EXPECT_EQ(service->calls, calls);
+  auto capture = CreateNtpdContextAdapter(owner, before, proposed, &error, &path);
+  ASSERT_NE(capture, nullptr); service->readable = false;
+  std::vector<AdapterCheckpoint> attempted(actions.size());
+  EXPECT_FALSE(capture->ApplyAction(before, proposed, actions[0], &attempted[0], &error, &path));
+  // Even a failed, nonmutating capture must release its internal attempted
+  // record explicitly; an empty acknowledgement is not proof of lease release.
+  ASSERT_TRUE(capture->RollbackAction(before, proposed, actions[0], &attempted[0], &error, &path));
+  PreparedOutcomeState capture_outcome; capture_outcome.RollbackStarted();
+  ASSERT_TRUE(capture_outcome.Acknowledge(DANG_PREPARED_ABORTED_V1, false,
+      actions, attempted, &error, &path, capture.get()));
+  capture.reset(); EXPECT_FALSE(owner->recovery_pending()); EXPECT_EQ(service->calls, calls);
+  service->readable = true; ASSERT_TRUE(owner->Shutdown(&error));
 }
 TEST_F(OutcomeTest, PartialAcceptanceIsRefusedAndDecisionCannotChange) {
   ASSERT_TRUE(Apply(0));

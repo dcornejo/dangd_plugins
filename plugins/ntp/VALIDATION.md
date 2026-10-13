@@ -462,6 +462,26 @@ Only private loopback is used and clock grants remain denied. Startup response
 This is direct controller evidence, not loaded-ABI registration or operational
 state evidence. Production activation, durable recovery and unload remain open.
 
+## 2026-10-13: persistent adapter outcome bridge
+
+All 54 local plugin groups pass after a full rebuild. Nine outcome tests and
+fourteen action/controller tests pass on each Linux and FreeBSD guest; loaded
+development-module contract tests pass on both. The outcome tests exercise real
+managed files with an injected lifecycle and the explicit context adapter:
+acceptance/release preserves the daemon; failed compensation/recovery-required
+retains the record after host checkpoints die; malformed identity refuses any
+handoff; unused abort, reverse undo and foreign checkpoint bindings are checked.
+
+The real FreeBSD base ntpd test additionally passes accepted and recovery-required
+outcomes via the same outcome guard/adapter hook used by the module. Explicit
+recovery restores accepted file bytes after adapter/mirror release. The owned
+daemon/helper are stopped/reaped, VNET removed and final jail listing empty.
+Only private loopback is used; clock grants remain denied. Startup 3/0/false is
+responsiveness, not synchronization. This is explicit dependency-injected bridge
+evidence, not a loaded module with a registered production owner or NMDA state.
+Ordinary selection still has no context; production activation, durable recovery,
+administrator recovery dispatch and safe unload remain unfinished.
+
 ## Infrastructure boundary
 
 With explicit approval, a narrow Proxmox INPUT exception now allows only

@@ -36,6 +36,7 @@
 #include "plugins/ntp/src/freebsd/ntpd_config.h"
 #include "plugins/ntp/src/freebsd/ntpd_action_adapter.h"
 #include "plugins/ntp/src/freebsd/ntpd_context.h"
+#include "plugins/ntp/src/ntp_outcome.h"
 
 namespace {
 using namespace std::chrono_literals;
@@ -305,12 +306,12 @@ int main(int argc, char** argv) {
   std::cout << "PASS: ordered NativeAdapter actions and owned checkpoints drive real daemon rollback\n";
   // The deployment controller survives acceptance and prepared-handle release.
   // A later explicit recovery handoff retains its before-image, not caller memory.
-  dang::ntp::NtpdDeploymentContext context(
+  auto context = std::make_shared<dang::ntp::NtpdDeploymentContext>(
       std::make_unique<BorrowedService>(service), config_path, envelope, dependencies);
   std::weak_ptr<Dependencies> retained = dependencies;
   dependencies.reset(); // The context, not main's setup variable, pins native storage.
   if (retained.expired()) return 1;
-  auto lease = context.Prepare(previous, model, &error, &path);
+  auto lease = context->Prepare(previous, model, &error, &path);
   if (!lease) return 1;
   for (const auto& action : lease->actions()) {
     (void)action;
@@ -318,8 +319,8 @@ int main(int argc, char** argv) {
   }
   if (!lease->Complete(&error)) return 1;
   lease.reset();
-  if (!context.ObserveActive(&active, &error) || !active || Read(config_path) != changed) return 1;
-  lease = context.Prepare(model, previous, &error, &path);
+  if (!context->ObserveActive(&active, &error) || !active || Read(config_path) != changed) return 1;
+  lease = context->Prepare(model, previous, &error, &path);
   if (!lease) return 1;
   for (const auto& action : lease->actions()) {
     (void)action;
@@ -328,17 +329,42 @@ int main(int argc, char** argv) {
   // Bookkeeping handoff must preserve the currently running daemon/file. This
   // is direct controller evidence, not a registered ABI outcome callback test.
   if (!lease->RetainRecovery(&error) || !lease->RetainRecovery(&error) ||
-      !context.recovery_pending() || Read(config_path) != original ||
+      !context->recovery_pending() || Read(config_path) != original ||
       !service.Active(&active, &error) || !active || lease->Complete(&error)) return 1;
   lease.reset();
-  if (!context.recovery_pending() || Read(config_path) != original ||
-      context.Prepare(model, previous, &error, &path) ||
-      context.ObserveActive(&active, &error) || context.Shutdown(&error)) return 1;
-  if (!context.Recover(&error, &path) || context.recovery_pending() ||
-      Read(config_path) != changed || !context.ObserveActive(&active, &error) || !active) return 1;
+  if (!context->recovery_pending() || Read(config_path) != original ||
+      context->Prepare(model, previous, &error, &path) ||
+      context->ObserveActive(&active, &error) || context->Shutdown(&error)) return 1;
+  if (!context->Recover(&error, &path) || context->recovery_pending() ||
+      Read(config_path) != changed || !context->ObserveActive(&active, &error) || !active) return 1;
   std::cout << "PASS: explicit recovery handoff preserves daemon/file across lease release and recovers\n";
   std::cout << "PASS: dependency bundle retains pinned executable, process/jail records and probe after caller release\n";
-  if (!context.Shutdown(&error)) return 1;
+  // Exercise the same outcome guard and adapter finalization hook called by
+  // the module, without claiming loaded-ABI production owner registration.
+  for (bool accept : {true, false}) {
+    const auto& old_config = accept ? model : previous;
+    const auto& new_config = accept ? previous : model;
+    auto owned_adapter = dang::ntp::CreateNtpdContextAdapter(context, old_config, new_config, &error, &path);
+    if (!owned_adapter) return 1;
+    const auto plan = dang::ntp::PlanChanges(old_config, new_config);
+    std::vector<dang::ntp::AdapterCheckpoint> acknowledgements(plan.size());
+    if (!owned_adapter->ValidateConfig(new_config, &error, &path)) return 1;
+    for (std::size_t i = 0; i < plan.size(); ++i)
+      if (!owned_adapter->ApplyAction(old_config, new_config, plan[i], &acknowledgements[i], &error, &path)) return 1;
+    dang::ntp::PreparedOutcomeState outcome;
+    const auto decision = accept ? DANG_PREPARED_ACCEPTED_V1 : DANG_PREPARED_RECOVERY_REQUIRED_V1;
+    if (!outcome.Acknowledge(decision, true, plan, acknowledgements, &error, &path, owned_adapter.get()) ||
+        !outcome.Acknowledge(decision, true, plan, acknowledgements, &error, &path, owned_adapter.get())) return 1;
+    owned_adapter.reset(); acknowledgements.clear();
+    if (accept) {
+      if (Read(config_path) != original || !context->ObserveActive(&active, &error) || !active) return 1;
+    } else {
+      if (!context->recovery_pending() || Read(config_path) != changed || context->Shutdown(&error) ||
+          !context->Recover(&error, &path) || Read(config_path) != original) return 1;
+    }
+  }
+  std::cout << "PASS: persistent adapter outcome acceptance and recovery survive prepared release\n";
+  if (!context->Shutdown(&error)) return 1;
   if (!service.SetActive(false, &error) || !owned.Stop(owned.helper) || jail_remove(owned.jid) < 0) {
     std::cerr << error << '\n'; return 1;
   }
