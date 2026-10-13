@@ -9,6 +9,14 @@ All notable changes to the external dangd plugin collection are recorded here.
 
 ### Changed
 
+- Added end-to-end controller/file regression coverage for revoked host admission
+  and actual cooperative-lease permission loss during readiness. Partial file/
+  stop compensation remains pending when accepted activity cannot be restored;
+  prepared release pins authority, retries refuse until explicit operator repair,
+  and final recovery restores activity without replaying resolved work. All
+  62 local groups and seventeen action/controller cases per Linux/FreeBSD pass.
+  No runtime/ABI change or host-clock/service operation in this checkpoint.
+
 - Retained the FreeBSD host-clock admission callback and recheck it, plus held
   lease identity, before activation and after full readiness. Replaced the
   start-only lease wrapper with reusable AuthorityTimeService composition.

@@ -201,6 +201,9 @@ only with one another. Packaging does not weaken dangd's duplicate-owner check.
   Host authority admission and lease identity are now rechecked before each
   activation and after readiness; a construction-time decision is not reused.
   Revocation blocks starts but preserves exact owned-child cleanup.
+  Controller/file tests now verify that partial compensation stays pending
+  across prepared release until accepted activity can be restored with renewed
+  authority; restored bytes alone do not count as completed rollback.
 
 - `ntp` has a pinned, schema-validated RFC 9249
   `ietf-ntp@2022-07-05` foundation, a side-effect-free configuration parser and

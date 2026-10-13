@@ -633,6 +633,8 @@ if(BUILD_TESTING)
   target_compile_options(ntp_ntpd_transaction_test PRIVATE -Wall -Wextra -Wpedantic -Wconversion -Wshadow)
   add_test(NAME rfc9249_ntpd_service_transaction COMMAND ntp_ntpd_transaction_test)
   add_executable(ntp_ntpd_action_adapter_test tests/ntp_ntpd_action_adapter_test.cc
+    plugins/ntp/src/authority_time_service.cc plugins/ntp/src/ready_time_service.cc
+    plugins/ntp/src/ntp_readiness.cc
     plugins/common/resource_lease.cc plugins/common/trusted_path.cc
     tests/ntp_ntpd_context_test.cc plugins/ntp/src/freebsd/ntpd_context.cc
     plugins/ntp/src/freebsd/ntpd_action_adapter.cc plugins/ntp/src/freebsd/ntpd_transaction.cc

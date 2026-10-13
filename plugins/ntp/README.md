@@ -52,6 +52,19 @@ not reversible. Destructor releases storage only, with no admission or native
 operation. Clock-denied test policy still rejects host admission, and ordinary
 production registration remains disabled.
 
+The deployment-level regressions exercise this contract with real scratch-file
+transactions on Linux and FreeBSD, rather than testing only the guard in
+isolation. One revokes admission after installation; the other changes an actual
+held lease file's permissions during the readiness callback. Transaction-owned
+compensation stops the child and restores bytes, but cannot restore accepted
+activity while admission remains denied. It preserves the pending before-image,
+dependency owner and advisory lock across prepared-handle release, refuses new
+preparation/normal observation/shutdown, and retries without claiming success.
+Explicit test/operator repair restores authority; recovery then restores activity,
+resolves the obligation and permits shutdown. Neither release nor retry repairs
+the lease file or reacquires a replacement lock. These tests use injected service
+activity/readiness, not live clock discipline or proof of an OS-service fence.
+
 See [VALIDATION.md](VALIDATION.md) for the current platform evidence and
 infrastructure limits, including successful Linux and FreeBSD native
 translation/preflight tests following the FreeBSD include fix and recovery.

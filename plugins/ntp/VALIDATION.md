@@ -687,6 +687,32 @@ child live; explicit compensation may stop it, while any required restart stays
 pending until authorized. Ordinary activation/readback/crash-recovery gates stay
 open; no clock history can be rolled back.
 
+## Revoked-authority recovery checkpoint (2026-10-13)
+
+All 62 local groups pass; seventeen action/controller cases (five action and
+twelve controller) pass natively on Linux and FreeBSD. Two new controller cases
+use real scratch managed-file transactions: revocation after installation and
+actual held-lease permission loss inside ReadyTimeService's injected probe.
+
+Both verify immediate transaction-owned compensation restores bytes and stops
+activity but leaves recovery pending when restoration of accepted activity is
+unauthorized. Completion is refused; prepared outcome handoff/release keeps
+before-images and authority anchored; new work/normal observation/shutdown stay
+blocked. Repeated recovery does not bypass admission or run readiness probes.
+The permission-loss case verifies retry/release does not repair the lease, and
+that the advisory lock stays held after explicit permission repair. Renewed
+authority permits explicit recovery and final observed shutdown; resolved retry
+is nonmutating. Captured admission storage and locks are released only when the
+deployment owner ends.
+
+Initial expectations were corrected to reflect existing transaction-owned
+immediate compensation and its combined apply/compensation diagnostic; no
+runtime fix was needed. These are real file/lease and injected lifecycle tests,
+not a fresh live-daemon run, successful host discipline, continuous OS fencing
+or a production activation claim. No normal services, host clocks, management
+interfaces or Proxmox settings changed. Existing activation/readback gates stay
+open.
+
 ## Infrastructure boundary
 
 

@@ -98,6 +98,11 @@ activation/readiness through AuthorityTimeService. The callback contract is
 read-only, bounded and non-reentrant; it never authorizes shell-based takeover.
 Observation/explicit stop remains possible after revocation. This composition
 adds no process boundary or OS-service restart fence.
+Controller-level revoked-authority regressions now exercise actual scratch
+file/lease I/O, including permission loss during injected readiness and explicit
+repair/retry. They spawn no command programs or real daemon and do not change
+normal host service policy. Restored bytes do not discharge an unmet service-
+activity obligation.
 
 - `example`: no operating-system mutation and no process creation.
 - `kea`: no process creation. Configuration, status, leases, hosts,

@@ -11,6 +11,9 @@
 #include <unistd.h>
 #include "plugins/ntp/src/freebsd/ntpd_context.h"
 #include "plugins/common/resource_lease.h"
+#include "plugins/ntp/src/authority_time_service.h"
+#include "plugins/ntp/src/ready_time_service.h"
+#include <sys/stat.h>
 #include <fcntl.h>
 namespace dang::ntp {
 namespace {
@@ -213,6 +216,98 @@ TEST_F(ContextTest, CooperativeAuthoritySurvivesAbandonedNativeRecovery) {
   // Resolving recovery is not authority release: the deployment still owns it.
   EXPECT_EQ(native::AcquireResourceLease(authority_root, "authority", getuid(), true, &error), nullptr);
   deployment.reset();
+  EXPECT_NE(native::AcquireResourceLease(authority_root, "authority", getuid(), true, &error), nullptr);
+}
+TEST_F(ContextTest, RevokedAdmissionRetainsRestorationObligationAcrossPreparedRelease) {
+  struct Authority { bool admitted = true; unsigned checks = 0; };
+  auto authority = std::make_shared<Authority>(); std::weak_ptr<Authority> retained = authority;
+  auto lifecycle = std::make_unique<Service>(); auto* observed = lifecycle.get();
+  auto guarded = std::make_unique<AuthorityTimeService>(std::move(lifecycle),
+      [authority](std::string* diagnostic) {
+        ++authority->checks;
+        if (!authority->admitted && diagnostic) *diagnostic = "clock admission revoked";
+        return authority->admitted;
+      });
+  auto deployment = std::make_shared<NtpdDeploymentContext>(std::move(guarded), file, "", authority);
+  auto prepared = deployment->Prepare(before, proposed, &error, &path); ASSERT_NE(prepared, nullptr);
+  for (const auto& action : prepared->actions()) {
+    if (action.id == "restart-ntp-after-reconfiguration") break;
+    ASSERT_TRUE(prepared->ApplyNext(&error, &path)) << error;
+  }
+  ASSERT_FALSE(observed->active); ASSERT_NE(Read(), "original");
+  authority->admitted = false;
+  ASSERT_FALSE(prepared->ApplyNext(&error, &path));
+  EXPECT_EQ(error, "clock admission revoked; ntpd compensation failed: clock admission revoked");
+  EXPECT_FALSE(prepared->Complete(&error));
+  EXPECT_FALSE(prepared->Rollback(&error, &path));
+  // Restoring bytes alone is not compensation: the accepted service was active.
+  EXPECT_EQ(Read(), "original"); EXPECT_FALSE(observed->active);
+  ASSERT_TRUE(prepared->RetainRecovery(&error)); prepared.reset(); authority.reset();
+  ASSERT_FALSE(retained.expired()); EXPECT_TRUE(deployment->recovery_pending());
+  EXPECT_EQ(deployment->Prepare(before, proposed, &error, &path), nullptr);
+  bool active = true;
+  EXPECT_FALSE(deployment->ObserveActive(&active, &error)); EXPECT_FALSE(active);
+  EXPECT_FALSE(deployment->Shutdown(&error));
+  const auto count = observed->mutations;
+  EXPECT_FALSE(deployment->Recover(&error, &path)); EXPECT_TRUE(deployment->recovery_pending());
+  EXPECT_FALSE(observed->active); EXPECT_EQ(Read(), "original");
+  // A denied activation never reaches the lifecycle; only explicit stop may run.
+  EXPECT_EQ(observed->mutations, count + 1);
+  retained.lock()->admitted = true;
+  ASSERT_TRUE(deployment->Recover(&error, &path)) << error;
+  EXPECT_FALSE(deployment->recovery_pending()); EXPECT_TRUE(observed->active);
+  EXPECT_EQ(Read(), "original");
+  const auto recovered_count = observed->mutations;
+  EXPECT_TRUE(deployment->Recover(&error, &path)); EXPECT_EQ(observed->mutations, recovered_count);
+  ASSERT_TRUE(deployment->Shutdown(&error)); deployment.reset(); EXPECT_TRUE(retained.expired());
+}
+TEST_F(ContextTest, LeasePermissionLossDuringReadinessKeepsFileAndServiceRecoveryPending) {
+  const auto authority_root = std::filesystem::canonical(root).string();
+  const std::string lease_path = authority_root + "/authority";
+  const int fd = open(lease_path.c_str(), O_CREAT | O_EXCL | O_WRONLY, 0600);
+  ASSERT_GE(fd, 0); close(fd);
+  auto authority = native::AcquireResourceLease(authority_root, "authority", getuid(), true, &error);
+  ASSERT_NE(authority, nullptr) << error;
+  struct Dependencies { Service lifecycle; bool revoke = true; unsigned probes = 0; };
+  auto dependencies = std::make_shared<Dependencies>();
+  auto ready = std::make_unique<ReadyTimeService>(dependencies->lifecycle,
+      "127.0.0.1", 123, std::chrono::milliseconds(20),
+      [dependencies, lease_path](const std::string&, std::uint16_t,
+          std::chrono::milliseconds, NtpReadiness* result, std::string* diagnostic) {
+        ++dependencies->probes;
+        if (dependencies->revoke && chmod(lease_path.c_str(), 0644) != 0) {
+          *diagnostic = "test cannot revoke lease permissions"; return false;
+        }
+        *result = {3, 0, false}; return true;
+      });
+  auto guarded = std::make_unique<AuthorityTimeService>(std::move(ready),
+      [authority](std::string* diagnostic) { return authority->Verify(diagnostic); });
+  auto deployment = std::make_shared<NtpdDeploymentContext>(std::move(guarded), file, "", dependencies);
+  auto prepared = deployment->Prepare(before, proposed, &error, &path); ASSERT_NE(prepared, nullptr);
+  bool failed = false;
+  for (const auto& action : prepared->actions()) {
+    (void)action;
+    if (!prepared->ApplyNext(&error, &path)) { failed = true; break; }
+  }
+  ASSERT_TRUE(failed); EXPECT_EQ(dependencies->probes, 1U);
+  // The transaction attempts compensation immediately: exact stop and file
+  // restoration succeed, but restoring accepted activity is still unauthorized.
+  EXPECT_FALSE(dependencies->lifecycle.active); EXPECT_EQ(Read(), "original");
+  EXPECT_FALSE(prepared->Complete(&error)); EXPECT_FALSE(prepared->Rollback(&error, &path));
+  EXPECT_FALSE(dependencies->lifecycle.active); EXPECT_EQ(Read(), "original");
+  ASSERT_TRUE(prepared->RetainRecovery(&error)); prepared.reset(); authority.reset();
+  // Revocation is not repaired by stop, release or retry, nor is the lock dropped.
+  struct stat permissions{}; ASSERT_EQ(stat(lease_path.c_str(), &permissions), 0);
+  EXPECT_EQ(permissions.st_mode & 0777, 0644);
+  EXPECT_FALSE(deployment->Recover(&error, &path)); EXPECT_TRUE(deployment->recovery_pending());
+  EXPECT_EQ(dependencies->probes, 1U);
+  ASSERT_EQ(chmod(lease_path.c_str(), 0600), 0); // Explicit test/operator repair only.
+  EXPECT_EQ(native::AcquireResourceLease(authority_root, "authority", getuid(), true, &error), nullptr);
+  dependencies->revoke = false;
+  ASSERT_TRUE(deployment->Recover(&error, &path)) << error;
+  EXPECT_EQ(dependencies->probes, 2U); EXPECT_TRUE(dependencies->lifecycle.active);
+  EXPECT_EQ(Read(), "original"); EXPECT_FALSE(deployment->recovery_pending());
+  ASSERT_TRUE(deployment->Shutdown(&error)); deployment.reset();
   EXPECT_NE(native::AcquireResourceLease(authority_root, "authority", getuid(), true, &error), nullptr);
 }
 }  // namespace
