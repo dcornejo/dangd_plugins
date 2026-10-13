@@ -171,6 +171,9 @@ only with one another. Packaging does not weaken dangd's duplicate-owner check.
   work until explicit recovery succeeds; completion leaves the daemon active.
   This foundation does not yet register a production deployment or provide
   semantic/NMDA readback.
+  The context can now pin a caller-defined native dependency bundle. Safe
+  registration also needs a generic terminal-outcome contract: current release
+  cannot distinguish acceptance from abort or certify datastore persistence.
 
 - `ntp` has a pinned, schema-validated RFC 9249
   `ietf-ntp@2022-07-05` foundation, a side-effect-free configuration parser and

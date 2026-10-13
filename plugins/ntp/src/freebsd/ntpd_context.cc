@@ -26,7 +26,9 @@ struct Record {
 };
 }
 struct NtpdContextState {
-  // Member order destroys the adapter/checkpoint before its borrowed service.
+  // Reverse member destruction releases adapter/checkpoints, then the service,
+  // then its resource bundle. Never allow a borrowed fd/record/probe to die first.
+  std::shared_ptr<void> dependency_owner;
   std::unique_ptr<TimeService> lifecycle;
   std::string path, prefix;
   mutable std::mutex mutex;
@@ -96,7 +98,9 @@ bool NtpdPreparedLease::Rollback(std::string* error, std::string* path) {
   released_ = true; return true;
 }
 NtpdDeploymentContext::NtpdDeploymentContext(std::unique_ptr<TimeService> service,
-    std::string path, std::string prefix) : state_(std::make_shared<NtpdContextState>()) {
+    std::string path, std::string prefix, std::shared_ptr<void> dependency_owner)
+    : state_(std::make_shared<NtpdContextState>()) {
+  state_->dependency_owner = std::move(dependency_owner);
   state_->lifecycle = std::move(service); state_->path = std::move(path); state_->prefix = std::move(prefix);
 }
 std::unique_ptr<NtpdPreparedLease> NtpdDeploymentContext::Prepare(const Config& before,

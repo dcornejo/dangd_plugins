@@ -347,6 +347,33 @@ the private jail removed and read-only jls lists none. Clock grants stayed
 denied and management interfaces/normal services were unchanged. This is
 controller/lifecycle evidence, not production ABI or semantic/NMDA readback.
 
+## 2026-10-12: native resource anchors and completion-boundary audit
+
+All 53 local groups pass. The standalone controller/action suite now contains
+twelve tests on each Linux/FreeBSD host: seven controller and five action tests.
+New tests verify a strong dependency anchor survives caller/context release
+while a completed lease exists, lifecycle destruction precedes dependency
+destruction, and simultaneous preparations issue exactly one exclusive lease
+without native mutation. The anchor is storage ownership, not shutdown/unload
+safety; no production time daemon is started by these injected tests.
+
+Source inspection found that ABI v1–9 release cannot report a terminal outcome.
+PluginManager::Apply releases preparations before returning accepted state;
+PluginWorkerCoordinator::Apply commits its planner and uses Abort to release
+workers before the core finishes persistence. Thus loaded registration cannot
+safely infer Complete from release or all successful actions. A generic
+terminal-outcome/retained-recovery contract remains required and is recorded
+in the core TODO/developer guide. No host runtime source or ABI change is made
+at this checkpoint.
+
+The expanded FreeBSD live VNET suite passes with one shared dependency bundle
+holding executable/directory descriptors, owned process/jail records, lifecycle
+and probe state. The setup caller releases its strong owner after registration
+with the context; real completion/release, abandoned recovery and observed
+shutdown still succeed. Exact processes/helpers are reaped and the jail removed;
+jls lists none. This proves native dependency storage lifetime, not loaded ABI
+registration, semantic readback or a new host outcome contract.
+
 ## Infrastructure boundary
 
 With explicit approval, a narrow Proxmox INPUT exception now allows only

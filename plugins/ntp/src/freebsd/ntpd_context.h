@@ -35,8 +35,13 @@ class NtpdPreparedLease {
 };
 /** Plugin-local long-lived lifecycle controller, with one exclusive lease.
  * Owns the supplied service object and pending native before-image beyond
- * prepared-transaction release. All underlying service dependencies (borrowed
- * executable/process/jail/probe authority) must also outlive this context.
+ * prepared-transaction release. The optional dependency_owner is a strong
+ * lifetime anchor for the caller's executable/process/jail/probe resource
+ * bundle. It is retained across leases/recovery and destroyed after the service
+ * object. Without an anchor, every borrowed dependency must separately outlive
+ * the context. An anchor proves storage lifetime only, not endpoint exclusivity,
+ * trust, shutdown policy, or safe module unloading; native resources still need
+ * explicit observed shutdown before the final owner is destroyed.
  * Native deployment trust and exclusive endpoint ownership remain caller policy.
  * Service/probe callbacks must not reenter the context; its mutex is held across
  * synchronous native calls. Destruction cannot race calls on the same handle.
@@ -52,7 +57,8 @@ class NtpdPreparedLease {
 class NtpdDeploymentContext {
  public:
   NtpdDeploymentContext(std::unique_ptr<TimeService> lifecycle,
-      std::string configuration_path, std::string native_prefix = {});
+      std::string configuration_path, std::string native_prefix = {},
+      std::shared_ptr<void> dependency_owner = {});
   NtpdDeploymentContext(const NtpdDeploymentContext&) = delete;
   NtpdDeploymentContext& operator=(const NtpdDeploymentContext&) = delete;
   /** Validate/freeze snapshots without native mutation, refusing concurrent leases. */

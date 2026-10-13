@@ -183,12 +183,27 @@ std::string Read(const std::string& path) {
   std::ifstream input(path);
   return {std::istreambuf_iterator<char>(input), std::istreambuf_iterator<char>()};
 }
+/** All native storage borrowed by the lifecycle/probe has one strong owner.
+ * Reverse destruction removes decorators before lifecycle, pinned deployment
+ * descriptors and test-owned process/jail storage. No shared-pointer cycle:
+ * the stored readiness callback captures a raw pointer into its own bundle.
+ */
+struct Dependencies {
+  Owned owned;
+  dang::ntp::NtpdDeployment deployment;
+  std::string helper_program;
+  unsigned failed_probes = 0;
+  std::unique_ptr<dang::ntp::ProcessTimeService> lifecycle;
+  std::unique_ptr<dang::ntp::ReadyTimeService> service;
+};
 }
 int main(int argc, char** argv) {
   if (geteuid() != 0 || argv[0][0] != '/') return 2;
   if (argc == 3) return Helper(argv[1], argv[2]);
   if (argc != 1 || Jailed()) return 2;
-  Owned owned;
+  auto dependencies = std::make_shared<Dependencies>();
+  auto& owned = dependencies->owned;
+  dependencies->helper_program = argv[0];
   char pattern[] = "/tmp/dang-ntpd-vnet-XXXXXX";
   const char* root = mkdtemp(pattern);
   if (!root) return 1;
@@ -212,25 +227,27 @@ int main(int argc, char** argv) {
   const std::string config_path = owned.root + "/managed.conf";
   std::ofstream(config_path) << original;
   if (chmod(config_path.c_str(), 0640) < 0) return 1;
-  dang::ntp::NtpdDeployment deployment;
+  auto& deployment = dependencies->deployment;
   if (!dang::ntp::PrepareNtpdDeployment("/usr/sbin/ntpd", owned.root, 0, true, &deployment, &error)) {
     std::cerr << error << '\n'; return 1;
   }
-  dang::ntp::ProcessTimeService lifecycle(deployment.executable, deployment.arguments,
-                                        owned.daemon, 3s, owned.jid);
-  unsigned failed_probes = 0;
-  auto probe = [&](const std::string&, std::uint16_t, std::chrono::milliseconds timeout,
+  dependencies->lifecycle = std::make_unique<dang::ntp::ProcessTimeService>(
+      deployment.executable, deployment.arguments, owned.daemon, 3s, owned.jid);
+  auto& failed_probes = dependencies->failed_probes;
+  auto probe = [resources = dependencies.get()](const std::string&, std::uint16_t, std::chrono::milliseconds timeout,
                    dang::ntp::NtpReadiness* result, std::string* diagnostic) {
-    if (failed_probes > 0) { --failed_probes; *diagnostic = "injected activation readiness failure"; return false; }
-    const auto marker = owned.root + "/response";
-    if (!owned.RunHelper(argv[0], "--probe", marker, timeout, diagnostic)) return false;
+    if (resources->failed_probes > 0) { --resources->failed_probes; *diagnostic = "injected activation readiness failure"; return false; }
+    const auto marker = resources->owned.root + "/response";
+    if (!resources->owned.RunHelper(resources->helper_program, "--probe", marker, timeout, diagnostic)) return false;
     std::ifstream input(marker);
     if (!(input >> result->leap_indicator >> result->stratum >> result->synchronized)) {
       *diagnostic = "invalid isolated readiness observation"; return false;
     }
     return true;
   };
-  dang::ntp::ReadyTimeService service(lifecycle, "127.0.0.1", 123, 8s, probe);
+  dependencies->service = std::make_unique<dang::ntp::ReadyTimeService>(
+      *dependencies->lifecycle, "127.0.0.1", 123, 8s, probe);
+  auto& service = *dependencies->service;
   if (!service.SetActive(true, &error)) { std::cerr << error << '\n'; return 1; }
   std::cout << "PASS: actual base ntpd responds only through private-VNET loopback probe\n";
   std::cout << "Observed leap/stratum/synchronized: " << Read(owned.root + "/response") << '\n';
@@ -289,7 +306,10 @@ int main(int argc, char** argv) {
   // The deployment controller survives acceptance and prepared-handle release.
   // A later abandoned mutation retains its own before-image, not caller memory.
   dang::ntp::NtpdDeploymentContext context(
-      std::make_unique<BorrowedService>(service), config_path, envelope);
+      std::make_unique<BorrowedService>(service), config_path, envelope, dependencies);
+  std::weak_ptr<Dependencies> retained = dependencies;
+  dependencies.reset(); // The context, not main's setup variable, pins native storage.
+  if (retained.expired()) return 1;
   auto lease = context.Prepare(previous, model, &error, &path);
   if (!lease) return 1;
   for (const auto& action : lease->actions()) {
@@ -312,6 +332,7 @@ int main(int argc, char** argv) {
   if (!context.Recover(&error, &path) || context.recovery_pending() ||
       Read(config_path) != changed || !context.ObserveActive(&active, &error) || !active) return 1;
   std::cout << "PASS: deployment survives completed lease; abandoned lease blocks mutation and explicitly recovers\n";
+  std::cout << "PASS: dependency bundle retains pinned executable, process/jail records and probe after caller release\n";
   if (!context.Shutdown(&error)) return 1;
   if (!service.SetActive(false, &error) || !owned.Stop(owned.helper) || jail_remove(owned.jid) < 0) {
     std::cerr << error << '\n'; return 1;

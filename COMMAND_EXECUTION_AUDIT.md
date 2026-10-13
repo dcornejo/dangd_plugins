@@ -58,6 +58,11 @@ It invokes only existing native adapters and lifecycle APIs, never a shell or
 service CLI. Native unit tests pass on both platforms; actual FreeBSD private-
 VNET completion/release/recovery and observed shutdown pass. Production module
 registration and semantic queries remain gated.
+The context now pins caller-defined native dependency storage and orders
+lifecycle destruction before that storage. This adds no process creation or
+shell/service invocation. Host release still has no terminal commit outcome;
+registration remains gated on a generalized contract rather than hidden
+plugin-specific host behavior.
 
 - `example`: no operating-system mutation and no process creation.
 - `kea`: no process creation. Configuration, status, leases, hosts,

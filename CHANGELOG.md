@@ -9,6 +9,18 @@ All notable changes to the external dangd plugin collection are recorded here.
 
 ### Changed
 
+- Added strong native dependency anchors to the ntpd deployment context,
+  releasing lifecycle objects before their borrowed resource bundle. Added
+  ownership/destruction-order and simultaneous exclusive-lease regressions;
+  all 53 local groups and twelve native controller/action tests per platform
+  pass. Audited the host release boundary: no terminal outcome or persistence
+  acknowledgement is currently available to a plugin. Production registration
+  therefore stays gated on a generic outcome/recovery contract; no per-plugin
+  host logic or new runtime command invocation is introduced.
+  The live FreeBSD private-VNET suite also passes after the setup caller drops
+  its native bundle reference; completion/recovery/shutdown and cleanup remain
+  successful through context-owned storage.
+
 - Added a plugin-local ntpd deployment controller with exclusive prepared
   leases, immutable plans/snapshots, deployment-owned checkpoint storage and
   explicit completion/recovery/shutdown. Dropped attempted leases retain

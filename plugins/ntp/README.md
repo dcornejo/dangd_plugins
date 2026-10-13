@@ -693,3 +693,33 @@ The explicit FreeBSD VNET suite also accepts a real changed configuration,
 releases the completed lease with ntpd still active, abandons a later attempted
 change, verifies exclusivity and restores the accepted bytes/activity through
 explicit recovery. Observed shutdown and owned process/jail cleanup pass.
+
+### Native dependency ownership and host outcome boundary
+
+The context constructor accepts an optional `std::shared_ptr<void>`
+`dependency_owner`. Put all storage borrowed by the supplied service (pinned
+executable, process record, jail authority and readiness callback dependencies)
+in a single caller-defined bundle and pass its strong owner here. The context
+and any retained lease keep that bundle alive; the lifecycle object is destroyed
+before the bundle. The bundle must not hold a strong reference back to the
+context or lease: that would create a cycle. Without an anchor, the earlier
+explicit borrowed-lifetime requirement still applies. Storage lifetime does
+not prove endpoint exclusivity, file trust, readiness identity or safe unload.
+Shutdown/recovery must still finish before native ownership is finally released.
+
+The FreeBSD live test now bundles its deployment descriptors, process/jail
+records, lifecycle and probe resources. After handing this bundle to the
+context, the setup caller drops its own strong reference; real apply/complete,
+release/recovery and observed shutdown still use the retained authority. This
+is test-only resource composition, not an automatically registered deployment.
+
+Registration also requires a **generic** host outcome boundary. Current ABI v1–9
+`release` has no outcome argument: it runs after successful native application
+as well as aborted/rejected work. Both in-process and worker paths release
+preparations before the core finishes datastore commit persistence. Therefore
+neither `release`, all-applied checkpoints nor reconciliation success may be
+treated as authorization to call `NtpdPreparedLease::Complete`. A generalized
+contract must retain recovery authority through the real commit decision and
+communicate terminal acceptance versus abort/recovery, including persistence
+failure and worker loss. No NTP-specific host hook or undocumented signal is
+introduced; production registration remains disabled until this exists.

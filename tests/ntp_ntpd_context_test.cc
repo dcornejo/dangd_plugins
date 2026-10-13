@@ -4,7 +4,10 @@
 #include <gtest/gtest.h>
 #include <filesystem>
 #include <fstream>
+#include <functional>
 #include <iterator>
+#include <atomic>
+#include <thread>
 #include <unistd.h>
 #include "plugins/ntp/src/freebsd/ntpd_context.h"
 namespace dang::ntp {
@@ -107,6 +110,48 @@ TEST_F(ContextTest, PartialApplyRollbackReleasesAndInvalidPolicyFailsClosed) {
   EXPECT_EQ(absent.Prepare(before, proposed, &error, &path), nullptr);
   NtpdDeploymentContext bad(std::make_unique<Service>(), file + std::string("\0bad", 4));
   EXPECT_EQ(bad.Prepare(before, proposed, &error, &path), nullptr);
+}
+TEST_F(ContextTest, DependencyOwnerSurvivesCallerReleaseAndDiesAfterService) {
+  struct Resources { bool* dead; ~Resources() { *dead = true; } };
+  class AnchoredService final : public TimeService {
+   public:
+    AnchoredService(std::weak_ptr<Resources> resources, bool* ordered)
+        : resources_(std::move(resources)), ordered_(ordered) {}
+    ~AnchoredService() override { *ordered_ = !resources_.expired(); }
+    bool Active(bool* value, std::string*) override { *value = false; return !resources_.expired(); }
+    bool SetActive(bool, std::string*) override { return !resources_.expired(); }
+   private:
+    std::weak_ptr<Resources> resources_;
+    bool* ordered_;
+  };
+  bool dead = false, ordered = false;
+  auto resources = std::make_shared<Resources>(); resources->dead = &dead;
+  auto deployment = std::make_unique<NtpdDeploymentContext>(
+      std::make_unique<AnchoredService>(resources, &ordered), file, "", resources);
+  resources.reset(); EXPECT_FALSE(dead);
+  auto lease = deployment->Prepare(before, before, &error, &path); ASSERT_NE(lease, nullptr);
+  ASSERT_TRUE(lease->Complete(&error));
+  ASSERT_TRUE(deployment->Shutdown(&error));
+  deployment.reset(); EXPECT_FALSE(dead); // Even a completed handle pins dependencies.
+  EXPECT_TRUE(lease->Rollback(&error, &path));
+  lease.reset(); EXPECT_TRUE(dead); EXPECT_TRUE(ordered);
+}
+TEST_F(ContextTest, ConcurrentPreparationsIssueExactlyOneLease) {
+  // Retain the winning handle until both attempts have finished; otherwise a
+  // valid sequential release/reacquire could be mistaken for overlapping leases.
+  std::unique_ptr<NtpdPreparedLease> first, second;
+  std::atomic<unsigned> arrived{0};
+  auto prepare = [&](std::unique_ptr<NtpdPreparedLease>& output) {
+    std::string diagnostic, where;
+    arrived.fetch_add(1);
+    while (arrived.load() != 2) std::this_thread::yield();
+    output = context->Prepare(before, proposed, &diagnostic, &where);
+  };
+  std::thread a(prepare, std::ref(first)), b(prepare, std::ref(second));
+  a.join(); b.join();
+  EXPECT_NE(static_cast<bool>(first), static_cast<bool>(second));
+  EXPECT_EQ(service->mutations, 0U);
+  first.reset(); second.reset(); EXPECT_FALSE(context->recovery_pending());
 }
 }  // namespace
 }  // namespace dang::ntp
