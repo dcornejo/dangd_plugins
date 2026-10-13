@@ -9,6 +9,16 @@ All notable changes to the external dangd plugin collection are recorded here.
 
 ### Changed
 
+- Added provider-neutral bounded FreeBSD clock-process discovery and known-agent
+  veto after explicit NTP host admission. Host candidates block with name/PID/
+  jail diagnostics; jailed candidates require verified clock denial. Native
+  sysctl/descriptor APIs only, no process CLI/signals/service changes. All 59
+  local groups, four cases per Linux/FreeBSD, loaded contracts and real VNET
+  process/exclusion/recovery regressions pass. Corrected the new test's native
+  process-descriptor link dependency. Snapshot limitations, VM-agent conservative
+  refusals, Linux discovery and persistent restart/endpoint fencing remain open;
+  ordinary activation and successful host clock discipline stay disabled.
+
 - Established approved production host service/clock-discipline intent separate
   from denied-clock tests. Added explicit FreeBSD clock policy, pure validation
   and mandatory host-authority admission for unjailed root without jail/test

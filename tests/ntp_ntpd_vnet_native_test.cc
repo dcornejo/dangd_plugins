@@ -40,6 +40,7 @@
 #include "plugins/ntp/src/freebsd/ntpd_owned.h"
 #include "plugins/ntp/src/ntp_outcome.h"
 #include "tests/ntp_native_owner_fixture.h"
+#include "plugins/common/clock_agents.h"
 
 namespace {
 using namespace std::chrono_literals;
@@ -395,6 +396,17 @@ int main(int argc, char** argv) {
   if (!service.SetActive(true, &error)) { std::cerr << error << '\n'; return 1; }
   std::cout << "PASS: actual base ntpd responds only through private-VNET loopback probe\n";
   std::cout << "Observed leap/stratum/synchronized: " << Read(owned.root + "/response") << '\n';
+  // Host-wide visibility is read-only. Identify our exact real daemon, then
+  // prove only its verified denied-clock jail permits exclusion. Do not stop
+  // normal host agents or assume the complete host snapshot is conflict-free.
+  std::vector<dang::native::ClockProcess> snapshot, ours;
+  if (!dang::native::ReadHostClockProcesses(&snapshot, &error)) return 1;
+  for (const auto& process : snapshot)
+    if (process.pid == owned.daemon.pid) ours.push_back(process);
+  if (ours.size() != 1 || ours.front().name != "ntpd" || ours.front().jail != owned.jid ||
+      !dang::native::RefuseKnownClockAgents(ours, dang::native::ValidateClockDeniedJail, &error) ||
+      dang::native::RefuseKnownClockAgents(ours, {}, &error)) return 1;
+  std::cout << "PASS: native process snapshot identifies ntpd; exclusion requires verified clock-denied jail\n";
   if (argc == 2 || owned_bootstrap) {
     if (owned_bootstrap && !service.SetActive(false, &error)) return 1;
     if (!LoadedOwner(argv[1], dependencies, envelope, owned_bootstrap)) return 1;

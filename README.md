@@ -191,6 +191,8 @@ only with one another. Packaging does not weaken dangd's duplicate-owner check.
   Production intent is now explicit host service/clock discipline, distinct
   from clock-denied tests. FreeBSD construction requires explicit host authority
   admission; ordinary activation and operational readback remain gated.
+  Host construction also vetoes recognized competing clock agents through
+  native FreeBSD snapshots; persistent service/endpoint exclusion remains open.
 
 - `ntp` has a pinned, schema-validated RFC 9249
   `ietf-ntp@2022-07-05` foundation, a side-effect-free configuration parser and

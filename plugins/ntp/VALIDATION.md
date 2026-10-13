@@ -589,6 +589,29 @@ admission, ordinary bootstrap, Linux native owner integration and operational
 readback remain unfinished. Clock rollback is config/service compensation only,
 not reversal of elapsed time or prior discipline corrections.
 
+## 2026-10-13: native clock-agent snapshot veto
+
+All 59 local groups pass. Four focused common-helper cases pass on Linux and
+FreeBSD: host candidate attribution without jail inspection, denied-jail proof
+requirements, malformed identities/unknown-name limitation and unavailable host
+visibility with cleared output. Native injected-owner/ordinary contracts pass.
+An initial native test-link omission of process_descriptor.cc was corrected;
+final native builds/tests pass, not just the unsupported-platform local build.
+
+The FreeBSD live harness reads real native host process records, identifies its
+exact owned ntpd PID/jail, and permits exclusion only through actual clock-denial
+verification. Missing verification refuses. Direct and module-created loaded
+VNET regressions pass; owned children/jails are cleaned up and final listing
+empty. No normal host agent is stopped or asserted absent. All ntpd actions
+remain clock-denied and private-loopback; no clock/interface/Proxmox changes.
+
+Host constructor applies the bounded known-agent veto only after administrator
+admission. This is a snapshot, not proof of service disablement, future-restart
+fencing, UDP endpoint ownership or absence of custom/renamed setters. Conservative
+VM-agent false positives are possible. Linux native discovery, persistent OS
+exclusion and production listener/control ACL policy remain open. Ordinary
+activation and successful host discipline remain untested/disabled.
+
 ## Infrastructure boundary
 
 With explicit approval, a narrow Proxmox INPUT exception now allows only

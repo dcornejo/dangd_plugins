@@ -895,6 +895,34 @@ and live host clock discipline are intentionally not exercised on the lab hosts.
 Production listener/control ACL defaults also need explicit implementation before
 ordinary activation: clock-authority admission is not network-access policy.
 
+### Native competing-clock-agent veto
+
+After successful explicit host admission, FreeBSD construction invokes the
+shared `CheckHostClockAgents` snapshot veto. Unjailed root reads bounded
+`KERN_PROC_PROC` records using native sysctl APIs, with a 16 MiB ceiling,
+three growth retries, ABI/name/identity checks and no partial output on error.
+The process-query pattern is based on the [FreeBSD native implementation](https://github.com/freebsd/freebsd-src/blob/main/lib/libkvm/kvm_proc.c).
+Recognized names cover ntpd/chronyd/openntpd/ntimed, timesyncd, PTP tools,
+one-shot clock tools and common VM time agents. A host candidate blocks with
+name/PID/jail attribution. A jailed candidate is excluded only if the shared
+native verifier confirms both clock privileges denied; failed/missing jail
+inspection conservatively blocks. No PID is signaled and no service is stopped.
+
+This veto does not prove exclusive clock ownership: custom/renamed setters,
+scheduled future starts and arbitrary privileged clock operations remain outside
+the bounded name catalog. Optional clock features in a recognized guest agent
+can cause conservative refusal even if its time feature is disabled. Operator
+admission and retained service-restart/endpoint exclusion still need independent
+evidence. The check is at construction, not a continuous fence. Linux native
+process discovery is not implemented by this helper and fails closed; its pure
+policy evaluator is tested on Linux and FreeBSD. Ordinary activation stays closed.
+
+Four focused tests pass per native platform; all 59 local groups pass. Real
+FreeBSD ntpd is located by its owned PID/jail in the snapshot and excluded only
+with actual denied-clock verification; direct and module-created VNET regression
+tests pass with observed cleanup. Normal host agents are neither stopped nor
+assumed absent, and host clock discipline is not granted during validation.
+
 `CreateNtpdContextAdapter` takes a shared deployment context and frozen before/
 proposed configurations. It acquires one exclusive lease, checks native snapshot
 and action order, and copies internal checkpoint acknowledgements into stable

@@ -4,6 +4,7 @@
 #include "plugins/ntp/src/freebsd/ntpd_owned.h"
 #include "plugins/ntp/src/freebsd/ntpd_deployment.h"
 #include "plugins/ntp/src/process_time_service.h"
+#include "plugins/common/clock_agents.h"
 #include <unistd.h>
 #if defined(__FreeBSD__)
 #include <sys/types.h>
@@ -38,6 +39,7 @@ std::shared_ptr<NtpdDeploymentContext> CreateOwnedNtpdContext(
       if (error && error->empty()) *error = "host clock authority admission refused";
       return nullptr;
     }
+    if (!native::CheckHostClockAgents(error)) return nullptr;
 #else
     return fail("native ntpd host clock bootstrap requires FreeBSD");
 #endif

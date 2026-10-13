@@ -79,6 +79,11 @@ authority admission, separate from denied-clock test isolation. Root/jail state
 is checked through native APIs; no new CLI or direct time-setting API is added.
 The constructor does not stop/adopt OS daemons. Actual host-agent ownership
 integration remains gated, and lab tests always refuse host admission.
+The shared native clock-agent veto now reads bounded FreeBSD process records
+through sysctl and checks jailed candidates using the existing denied-clock
+preflight. It never invokes ps/service/pgrep, signals a PID or changes a clock.
+Tests verify real denied-jail ntpd exclusion without stopping normal host agents.
+This snapshot is not persistent OS-service or endpoint exclusion authority.
 
 - `example`: no operating-system mutation and no process creation.
 - `kea`: no process creation. Configuration, status, leases, hosts,

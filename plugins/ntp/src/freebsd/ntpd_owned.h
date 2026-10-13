@@ -31,6 +31,8 @@ struct NtpdOwnedPolicy {
    * Must establish exclusive service/clock/endpoint authority, including other
    * OS time agents, beyond dangd's generic ntp resource-domain claim. No hidden
    * blanket permission or automatic takeover is supplied by this constructor.
+   * A native known-agent snapshot veto follows successful admission; it does
+   * not replace persistent service-restart exclusion or endpoint ownership.
    */
   std::function<bool(std::string*)> admit_host_clock;
   std::string native_prefix;

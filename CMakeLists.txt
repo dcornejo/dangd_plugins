@@ -166,6 +166,7 @@ endif()
 # This development target deliberately is not installed or packaged until a
 # native Linux/FreeBSD adapter can acknowledge apply and rollback operations.
 add_library(dangd_ntp_plugin MODULE
+  plugins/common/clock_agents.cc
   plugins/ntp/src/chrony_deployment.cc
   plugins/ntp/src/chrony_preflight.cc
   plugins/ntp/src/chrony_action_adapter.cc plugins/ntp/src/chrony_transaction.cc
@@ -554,6 +555,7 @@ if(BUILD_TESTING)
       plugins/ntp/src/freebsd/ntpd_config.cc plugins/ntp/src/freebsd/ntpd_deployment.cc
       plugins/ntp/src/freebsd/ntpd_transaction.cc)
     target_sources(ntp_ntpd_vnet_native_test PRIVATE
+      plugins/common/clock_agents.cc
       plugins/ntp/src/freebsd/ntpd_owned.cc
       plugins/ntp/src/freebsd/ntpd_owned_policy.cc
       plugins/ntp/src/ntp_outcome.cc
@@ -651,6 +653,14 @@ if(BUILD_TESTING)
   target_link_libraries(ntp_owned_policy_test PRIVATE GTest::gtest_main)
   target_compile_options(ntp_owned_policy_test PRIVATE -Wall -Wextra -Wpedantic -Wconversion -Wshadow)
   add_test(NAME rfc9249_explicit_clock_policy COMMAND ntp_owned_policy_test)
+  add_executable(clock_agents_test tests/clock_agents_test.cc
+    plugins/common/clock_agents.cc plugins/common/process_launch.cc
+    plugins/common/process_descriptor.cc)
+  target_compile_features(clock_agents_test PRIVATE cxx_std_20)
+  target_include_directories(clock_agents_test PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
+  target_link_libraries(clock_agents_test PRIVATE GTest::gtest_main)
+  target_compile_options(clock_agents_test PRIVATE -Wall -Wextra -Wpedantic -Wconversion -Wshadow)
+  add_test(NAME native_clock_agent_exclusion COMMAND clock_agents_test)
   add_executable(ntp_ready_time_service_test tests/ntp_ready_time_service_test.cc
     plugins/ntp/src/ready_time_service.cc plugins/ntp/src/ntp_readiness.cc
     plugins/ntp/src/freebsd/ntpd_transaction.cc plugins/ntp/src/managed_file.cc)
