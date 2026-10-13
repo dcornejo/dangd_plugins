@@ -319,6 +319,34 @@ one prepared transaction. OperationalXml remains fail-closed rather than
 fabricating a configuration mirror. Native semantic/NMDA queries and production
 activation are still unfinished; no dangd source/host contract changes occur.
 
+## 2026-10-12: deployment-owned prepared leases
+
+All 53 local CTest groups pass. The ordered-action target now includes five
+additional controller tests covering exclusive leases, early completion,
+completed service lifetime, unused/no-op release, abandoned native file changes,
+blocked observation/shutdown/new work, failed recovery and explicit retry,
+failed capture, partial rollback and invalid policy. Ten combined controller/
+action tests also refuse completion after a failed rollback of fully applied
+changes, preserving the same before-image for explicit compensation retry. The
+tests pass with project warning flags on Linux VM 6101 and FreeBSD
+VM 6201. These explicitly link the FreeBSD adapter selection and inject
+lifecycles; they are not Linux production service or loaded-ABI evidence.
+
+The context retains its supplied service and stable checkpoint storage beyond
+prepared release; callers must separately retain borrowed native dependencies.
+Production registration/bootstrap, module unload protection, durable crash
+recovery and actual semantic/NMDA readback are not implemented. Ordinary
+platform selection stays closed; no dangd-specific awareness is introduced.
+
+The explicit FreeBSD private-VNET live suite additionally completes/accepts
+one real native change and releases its lease without stopping ntpd. A later
+abandoned attempted change retains recovery, blocks preparation/observation/
+shutdown, then explicit recovery restores the accepted native image and active
+readiness. Explicit context shutdown succeeds; owned daemon/helpers are reaped,
+the private jail removed and read-only jls lists none. Clock grants stayed
+denied and management interfaces/normal services were unchanged. This is
+controller/lifecycle evidence, not production ABI or semantic/NMDA readback.
+
 ## Infrastructure boundary
 
 With explicit approval, a narrow Proxmox INPUT exception now allows only

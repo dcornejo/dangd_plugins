@@ -9,6 +9,18 @@ All notable changes to the external dangd plugin collection are recorded here.
 
 ### Changed
 
+- Added a plugin-local ntpd deployment controller with exclusive prepared
+  leases, immutable plans/snapshots, deployment-owned checkpoint storage and
+  explicit completion/recovery/shutdown. Dropped attempted leases retain
+  recovery obligations and block observations/new mutations; failed recovery
+  is retryable. Completion does not stop the owned service. Five new controller
+  tests and five action regressions pass on both native platforms; all 53 local
+  groups pass. No shell invocation or dangd-specific host contract is added.
+  The real FreeBSD private-VNET suite verifies completed daemon lifetime,
+  abandoned recovery exclusivity, explicit restoration/shutdown and cleanup.
+  Production bootstrap, unload safety, durable recovery and semantic readback
+  remain unfinished; normal platform selection stays closed.
+
 - Added an explicit ordered ntpd NativeAdapter action bridge over supplied
   lifecycle authority, with serialization expressed as explicit predecessor
   edges in the existing generic plugin dependency graph, not a host assumption.

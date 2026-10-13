@@ -653,3 +653,43 @@ must persist across transactions and operational callbacks. A registered,
 trusted deployment lifetime and native semantic/NMDA queries are still required.
 OperationalXml fails closed rather than returning a configuration mirror; no
 dangd-specific NTP/jail awareness or new host plugin-contract hook was added.
+
+### Deployment-owned prepared leases
+
+`NtpdDeploymentContext` is a plugin-local lifetime foundation that owns a
+supplied `TimeService` across transactions. `Prepare` freezes both model
+snapshots, owns stable internal checkpoints and issues exactly one exclusive
+`NtpdPreparedLease`. Calls are serialized by a deployment mutex. Its immutable
+action list stays readable after release; `ApplyNext` acknowledges one canonical
+action at a time. `Complete` is allowed only after every action succeeds, and
+must be called only after the caller's real commit decision (including its
+datastore persistence). It releases the lease without stopping the daemon.
+`Rollback` compensates in reverse order and releases only after success.
+Once rollback is attempted, forward completion is forbidden, even when every
+forward action previously succeeded; failed compensation cannot discard its
+before-image through `Complete`.
+
+Dropping an unused lease has no recovery obligation. Dropping an attempted
+lease retains its adapter, before-image and checkpoints in the deployment;
+destruction never performs native compensation. Until explicit `Recover`
+succeeds, new preparations, activity observations and shutdown are refused.
+Failed recovery retains the same checkpoint for retry. Failed Capture also
+has a recognized no-mutation undo. `Shutdown` is an explicit observed stop,
+not automatic force escalation. ObserveActive is lifecycle activity only;
+it is not an RFC 9249 semantic/NMDA state query.
+
+The caller must also retain the underlying executable/process/jail/probe
+authority borrowed by its service, keep the context until recovery/shutdown
+are resolved, and exclusively own its endpoint. This does not implement daemon
+adoption, module-unload safety or durable crash recovery. Production module
+registration/bootstrap and native operational queries remain open; the normal
+factory is still closed. No per-plugin dangd logic or new host hook is needed.
+
+Five controller tests cover conflicting/early completion, unused/no-op release,
+abandoned file mutation, failed/retried recovery, failed capture, partial rollback
+and invalid deployment policy. Together with five action tests they pass on
+Linux and FreeBSD. Linux uses injected lifecycles, not a production time daemon.
+The explicit FreeBSD VNET suite also accepts a real changed configuration,
+releases the completed lease with ntpd still active, abandons a later attempted
+change, verifies exclusivity and restores the accepted bytes/activity through
+explicit recovery. Observed shutdown and owned process/jail cleanup pass.

@@ -52,6 +52,12 @@ with the plugin's NativeAdapter action contract, retaining one native before-
 image and exact checkpoint bindings. Chrony also freezes candidate images and
 refuses copied checkpoints. No new command spawning or service CLI is added;
 production deployment lifetime and operational-query wiring remain gated.
+The plugin-local ntpd deployment context now serializes prepared leases and
+retains its supplied lifecycle/checkpoints across release and explicit recovery.
+It invokes only existing native adapters and lifecycle APIs, never a shell or
+service CLI. Native unit tests pass on both platforms; actual FreeBSD private-
+VNET completion/release/recovery and observed shutdown pass. Production module
+registration and semantic queries remain gated.
 
 - `example`: no operating-system mutation and no process creation.
 - `kea`: no process creation. Configuration, status, leases, hosts,

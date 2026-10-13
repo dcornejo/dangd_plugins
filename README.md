@@ -166,6 +166,11 @@ only with one another. Packaging does not weaken dangd's duplicate-owner check.
   both ntpd/chrony action adapters freeze native images and own checkpoint
   bindings. Persistent deployment registration and operational readback remain
   required before enabling the ordinary platform factory.
+  A plugin-local ntpd deployment context now retains lifecycle authority and
+  internal checkpoints across prepared leases. Abandoned mutations block new
+  work until explicit recovery succeeds; completion leaves the daemon active.
+  This foundation does not yet register a production deployment or provide
+  semantic/NMDA readback.
 
 - `ntp` has a pinned, schema-validated RFC 9249
   `ietf-ntp@2022-07-05` foundation, a side-effect-free configuration parser and

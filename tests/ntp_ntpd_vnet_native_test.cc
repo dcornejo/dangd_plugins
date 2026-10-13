@@ -35,6 +35,7 @@
 #include "plugins/ntp/src/freebsd/ntpd_transaction.h"
 #include "plugins/ntp/src/freebsd/ntpd_config.h"
 #include "plugins/ntp/src/freebsd/ntpd_action_adapter.h"
+#include "plugins/ntp/src/freebsd/ntpd_context.h"
 
 namespace {
 using namespace std::chrono_literals;
@@ -285,6 +286,33 @@ int main(int argc, char** argv) {
   adapter.reset();
   if (!service.Active(&active, &error) || !active) return 1;
   std::cout << "PASS: ordered NativeAdapter actions and owned checkpoints drive real daemon rollback\n";
+  // The deployment controller survives acceptance and prepared-handle release.
+  // A later abandoned mutation retains its own before-image, not caller memory.
+  dang::ntp::NtpdDeploymentContext context(
+      std::make_unique<BorrowedService>(service), config_path, envelope);
+  auto lease = context.Prepare(previous, model, &error, &path);
+  if (!lease) return 1;
+  for (const auto& action : lease->actions()) {
+    (void)action;
+    if (!lease->ApplyNext(&error, &path)) return 1;
+  }
+  if (!lease->Complete(&error)) return 1;
+  lease.reset();
+  if (!context.ObserveActive(&active, &error) || !active || Read(config_path) != changed) return 1;
+  lease = context.Prepare(model, previous, &error, &path);
+  if (!lease) return 1;
+  for (const auto& action : lease->actions()) {
+    (void)action;
+    if (!lease->ApplyNext(&error, &path)) return 1;
+  }
+  lease.reset();
+  if (!context.recovery_pending() || Read(config_path) != original ||
+      context.Prepare(model, previous, &error, &path) ||
+      context.ObserveActive(&active, &error) || context.Shutdown(&error)) return 1;
+  if (!context.Recover(&error, &path) || context.recovery_pending() ||
+      Read(config_path) != changed || !context.ObserveActive(&active, &error) || !active) return 1;
+  std::cout << "PASS: deployment survives completed lease; abandoned lease blocks mutation and explicitly recovers\n";
+  if (!context.Shutdown(&error)) return 1;
   if (!service.SetActive(false, &error) || !owned.Stop(owned.helper) || jail_remove(owned.jid) < 0) {
     std::cerr << error << '\n'; return 1;
   }
