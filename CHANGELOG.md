@@ -9,6 +9,16 @@ All notable changes to the external dangd plugin collection are recorded here.
 
 ### Changed
 
+- Connected native owner construction to the separate loaded module's explicit
+  test policy bootstrap. The module owns executable pins, child storage and
+  lifecycle, retaining only confinement/probe resources from the harness. Real
+  FreeBSD callbacks pass acceptance and readiness-failure compensation/recovery,
+  followed by observed child/jail cleanup. Reject mixed/duplicate/late policy,
+  and prove invalid native bootstrap cannot fall back or leak its cookie/probe.
+  All 57 local groups and Linux/FreeBSD fixture/ordinary contracts pass; borrowed-
+  native mode also passes. Ordinary production policy/activation remains absent;
+  no host contract extension, shell path, durability/unload/readback claim.
+
 - Added reusable, nonmutating FreeBSD ntpd owner construction: pin root-owned
   executable/directory, own stable child storage and retain confinement/probe
   resources behind the existing deployment context. Added provider-neutral

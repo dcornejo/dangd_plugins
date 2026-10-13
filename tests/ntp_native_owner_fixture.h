@@ -16,3 +16,17 @@ struct NtpNativeOwnerFixtureV1 {
   int (*set_active)(void*, int, const char**);
 };
 using NtpRegisterNativeOwnerFixture = int (*)(const NtpNativeOwnerFixtureV1*);
+/** Test policy bootstrap: module constructs the native lifecycle itself.
+ * Only confinement/probe storage crosses as a retained opaque C cookie.
+ */
+struct NtpOwnedBootstrapFixtureV1 {
+  const char* directory;
+  const char* native_prefix;
+  int clock_jail;
+  void* owner;
+  void (*retain)(void*);
+  void (*release)(void*);
+  int (*probe)(void*, int timeout_ms, unsigned* leap, unsigned* stratum,
+               int* synchronized, const char** error);
+};
+using NtpRegisterOwnedBootstrapFixture = int (*)(const NtpOwnedBootstrapFixtureV1*);

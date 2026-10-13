@@ -186,6 +186,8 @@ only with one another. Packaging does not weaken dangd's duplicate-owner check.
   A reusable, nonmutating FreeBSD owner bootstrap now pins executable/child
   storage and retains confinement/probe resources; real lifecycle/recovery tests
   pass. Ordinary module policy/activation and semantic readback remain unwired.
+  The loaded test module can now construct that bundle itself from retained
+  confinement/probe policy, with real readiness-failure recovery validation.
 
 - `ntp` has a pinned, schema-validated RFC 9249
   `ietf-ntp@2022-07-05` foundation, a side-effect-free configuration parser and

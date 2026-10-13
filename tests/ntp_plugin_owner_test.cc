@@ -11,9 +11,36 @@
 #include <iterator>
 #include <string>
 #include <vector>
+#include <limits>
 #include <unistd.h>
 #include "dangd/plugin_api.h"
+#include "ntp_native_owner_fixture.h"
 int main(int argc, char** argv) {
+  if (argc == 3 && std::string(argv[2]) == "--bad-native-policy") {
+    // Even a valid fake-mode path must not rescue a requested native bootstrap.
+    // An impossible jail/dedicated-root policy fails before fork or probe on
+    // every platform. Count retained-cookie releases as well as refusal.
+    setenv("DANG_NTP_OWNER_FIXTURE_FILE", "/tmp/dang-owner-must-not-fallback", 1);
+    void* module = dlopen(argv[1], RTLD_NOW | RTLD_LOCAL); if (!module) return 1;
+    auto register_owned = reinterpret_cast<NtpRegisterOwnedBootstrapFixture>(dlsym(module, "dang_ntp_fixture_register_owned"));
+    auto initialize = reinterpret_cast<DangPluginInitV10>(dlsym(module, "dang_plugin_init_v10"));
+    struct Cookie { unsigned references = 1, probes = 0; };
+    auto* cookie = new Cookie;
+    auto retain = [](void* value) { ++static_cast<Cookie*>(value)->references; };
+    auto release = [](void* value) {
+      auto* current = static_cast<Cookie*>(value);
+      if (--current->references == 0) delete current;
+    };
+    NtpOwnedBootstrapFixtureV1 input{"/", "", std::numeric_limits<int>::max(),
+        cookie, retain, release,
+        [](void* value, int, unsigned*, unsigned*, int*, const char**) -> int {
+          ++static_cast<Cookie*>(value)->probes; return 0;
+        }};
+    const bool refused = register_owned && initialize && register_owned(&input) &&
+        !initialize() && cookie->references == 1 && cookie->probes == 0;
+    dlclose(module); release(cookie); unsetenv("DANG_NTP_OWNER_FIXTURE_FILE");
+    return refused ? 0 : 1;
+  }
   if (argc == 3 && std::string(argv[2]) == "--missing-owner") {
     // A failed test bootstrap must refuse initialization, not silently select
     // an ordinary adapter. Each CTest run has its own module/process lifetime.

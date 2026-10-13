@@ -768,6 +768,8 @@ if(BUILD_TESTING)
     COMMAND ntp_plugin_owner_test $<TARGET_FILE:ntp_plugin_owner_fixture>)
   add_test(NAME rfc9249_owner_bootstrap_refusal
     COMMAND ntp_plugin_owner_test $<TARGET_FILE:ntp_plugin_owner_fixture> --missing-owner)
+  add_test(NAME rfc9249_native_bootstrap_no_fallback
+    COMMAND ntp_plugin_owner_test $<TARGET_FILE:ntp_plugin_owner_fixture> --bad-native-policy)
   set(DANG_NTP_DANGD_EXECUTABLE "${DANGD_ROOT}/build/dangd")
   set(DANG_NTP_WORKER_EXECUTABLE "${DANGD_ROOT}/build/dangd-plugin-worker")
   if(EXISTS "${DANG_NTP_DANGD_EXECUTABLE}" AND

@@ -68,6 +68,12 @@ executable/child storage and confinement/probe lifetime through existing native
 APIs. Its shared jail preflight uses read-only native jail syscalls without fork
 or policy mutation. Construction never starts/probes a daemon; explicit actions
 use the existing pinned foreground launcher. No shell/service CLI is added.
+The loaded fixture can now construct that native bundle itself from retained
+confinement/probe policy. Real FreeBSD callbacks and readiness-failure recovery
+pass, with no activation/probe during initialization. Its policy registration
+controls exist only in the separate test module, not dangd or the ordinary
+module. All execution remains through native descriptor/jail APIs; no new CLI
+spawning or shell path is introduced.
 
 - `example`: no operating-system mutation and no process creation.
 - `kea`: no process creation. Configuration, status, leases, hosts,

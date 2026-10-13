@@ -546,6 +546,29 @@ integration. Endpoint/probe provenance still needs trusted caller integration;
 durable/admin recovery, safe unload and semantic operational publication remain
 open. The shared jail helper is provider-neutral; no dangd-specific NTP hook.
 
+## 2026-10-13: module-created native owner policy
+
+All 57 local groups pass. Linux/FreeBSD loaded injected-owner, missing-owner and
+invalid-native-policy refusal checks pass. Invalid native policy never falls
+back to the fake lifecycle despite a valid fixture path; retained cookie count
+balances and no probe executes. Ordinary module contracts confirm no owned-
+policy registration export. No new host contract or production switch is added.
+
+The real FreeBSD loaded fixture now constructs its own pinned executable, stable
+child storage and native lifecycle via CreateOwnedNtpdContext from retained
+confinement/probe policy. The earlier harness daemon is observed stopped first.
+Initialization changes no file and starts/probes no daemon. After setup-owner
+release, standard callbacks pass acceptance, readiness-failure compensation,
+immutable recovery-required release, blocked new work/shutdown, explicit retry
+to accepted bytes/active state and observed module-child shutdown/reap. Outcomes
+and release add no probe calls or file changes (this mode's counter measures
+probes, not all lifecycle calls). Incomplete, duplicate/mixed and late policy
+registration are refused. Borrowed-native mode also passes again; final jail
+listing is empty. Only private loopback is used and clock grants remain denied.
+This closes module-created native bundle execution in the explicit test boundary,
+not ordinary production policy, Linux native owner integration, durable/admin
+recovery, unresolved-work unload or semantic readback.
+
 ## Infrastructure boundary
 
 With explicit approval, a narrow Proxmox INPUT exception now allows only

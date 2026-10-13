@@ -829,6 +829,36 @@ ordinary module bootstrap still supplies no owner. Linux chrony owner assembly,
 production policy/endpoint integration, durable/admin recovery, unload safety
 and semantic operational publication remain separate work.
 
+### Module-created native bundle validation
+
+The live harness also accepts `MODULE --owned-bootstrap`. It first stops the
+previous harness-owned daemon, then registers a fixture-only policy containing
+the trusted directory, denied-clock jail and retained confinement/probe cookie.
+The standard initializer calls `CreateOwnedNtpdContext` inside the module. It
+constructs its own pinned executable, child record, process/readiness services
+and context, instead of borrowing the harness lifecycle. Only the jail/probe
+storage is retained across the private C fixture boundary. This is not a dangd
+contract extension or an ordinary-module environment activation switch.
+
+Initialization leaves the existing file untouched and the new child inactive,
+with no readiness calls. After the setup owner is dropped, standard loaded
+callbacks apply and accept configuration. The reverse proposal injects readiness
+failure during native compensation: the daemon may already have been restarted
+and file restored, but the failed acknowledgement retains full process/file
+recovery authority. Recovery-required release and retry remain explicit; pending
+work blocks preparation/shutdown. Removing refusal restores accepted file bytes
+and observed active state, then explicit shutdown stops/reaps the module's child.
+The harness removes its private jail. The probe counter remains unchanged during
+outcome/release; unlike borrowed-service mode it is not a lifecycle-call counter.
+
+Incomplete, duplicate, mixed-mode and late registrations are refused. A separate
+invalid-native-policy test confirms initializer failure, balanced cookie lifetime
+and zero probe calls even when a valid fake-mode path exists: native bootstrap
+failure never falls back. All 57 local groups and Linux/FreeBSD fixture/ordinary
+contracts pass; both live FreeBSD owner modes pass. Ordinary production policy,
+Linux chrony owner integration, durable/admin recovery, unresolved unload and
+semantic operational data remain unfinished.
+
 `CreateNtpdContextAdapter` takes a shared deployment context and frozen before/
 proposed configurations. It acquires one exclusive lease, checks native snapshot
 and action order, and copies internal checkpoint acknowledgements into stable

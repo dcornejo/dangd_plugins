@@ -59,6 +59,7 @@ int main(int argc, char** argv) {
   bool valid =
       dlsym(library, "dang_ntp_fixture_calls") == nullptr &&
       dlsym(library, "dang_ntp_fixture_register_native") == nullptr &&
+      dlsym(library, "dang_ntp_fixture_register_owned") == nullptr &&
       base.abi_version == DANG_PLUGIN_ABI_V10 && base.plugin_name && table->prepared_outcome &&
       std::string_view(base.plugin_name) == "ietf-ntp" &&
       base.yang_source_count(base.context) == 7 &&

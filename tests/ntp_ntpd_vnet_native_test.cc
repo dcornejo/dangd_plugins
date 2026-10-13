@@ -223,36 +223,64 @@ int CookieSetActive(void* value, int active, const char** error) {
   const bool ok = cookie.resources->service->SetActive(active != 0, &cookie.error);
   *error = cookie.error.c_str(); return ok;
 }
+int CookieProbe(void* value, int timeout, unsigned* leap, unsigned* stratum,
+                int* synchronized, const char** error) {
+  auto& cookie = *static_cast<NativeCookie*>(value);
+  const auto marker = cookie.resources->owned.root + "/response";
+  bool ok = cookie.resources->owned.RunHelper(cookie.resources->helper_program,
+      "--probe", marker, std::chrono::milliseconds(timeout), &cookie.error);
+  if (ok) {
+    std::ifstream input(marker);
+    ok = static_cast<bool>(input >> *leap >> *stratum >> *synchronized);
+    if (!ok) cookie.error = "invalid owned-bootstrap readiness observation";
+  }
+  *error = cookie.error.c_str(); return ok;
+}
 /** Real loaded callbacks, using only prevalidated private-VNET resources.
  * The special registration export is fixture bootstrap, never a host feature.
  * Returns with the daemon explicitly stopped; caller removes the owned jail.
  */
 bool LoadedOwner(const char* module_path, std::shared_ptr<Dependencies>& resources,
-                 const std::string& envelope) {
+                 const std::string& envelope, bool owned_bootstrap = false) {
   void* module = dlopen(module_path, RTLD_NOW | RTLD_LOCAL);
   if (!module) { std::cerr << dlerror() << '\n'; return false; }
   auto registration = reinterpret_cast<NtpRegisterNativeOwnerFixture>(dlsym(module, "dang_ntp_fixture_register_native"));
+  auto register_owned = reinterpret_cast<NtpRegisterOwnedBootstrapFixture>(dlsym(module, "dang_ntp_fixture_register_owned"));
   auto initialize = reinterpret_cast<DangPluginInitV10>(dlsym(module, "dang_plugin_init_v10"));
   auto calls = reinterpret_cast<unsigned(*)()>(dlsym(module, "dang_ntp_fixture_calls"));
   auto pending = reinterpret_cast<int(*)()>(dlsym(module, "dang_ntp_fixture_pending"));
   auto recover = reinterpret_cast<int(*)()>(dlsym(module, "dang_ntp_fixture_recover"));
   auto shutdown = reinterpret_cast<int(*)()>(dlsym(module, "dang_ntp_fixture_shutdown"));
-  auto refuse = reinterpret_cast<void(*)(int)>(dlsym(module, "dang_ntp_fixture_refuse_stop"));
-  if (!registration || !initialize || !calls || !pending || !recover || !shutdown || !refuse) return false;
+  auto refuse = reinterpret_cast<void(*)(int)>(dlsym(module, owned_bootstrap
+      ? "dang_ntp_fixture_refuse_probe" : "dang_ntp_fixture_refuse_stop"));
+  auto activity = reinterpret_cast<int(*)()>(dlsym(module, "dang_ntp_fixture_activity"));
+  if (!registration || !register_owned || !initialize || !calls || !pending || !recover || !shutdown || !refuse || !activity) return false;
   const auto file = resources->owned.root + "/managed.conf";
   auto* cookie = new NativeCookie{resources, 1, {}};
   NtpNativeOwnerFixtureV1 input{file.c_str(), envelope.c_str(), cookie, RetainCookie,
                                ReleaseCookie, CookieActive, CookieSetActive};
-  auto incomplete = input; incomplete.active = nullptr;
-  if (registration(&incomplete) || cookie->references != 1) {
-    ReleaseCookie(cookie); return false;
+  NtpOwnedBootstrapFixtureV1 policy{resources->owned.root.c_str(), envelope.c_str(),
+      resources->owned.jid, cookie, RetainCookie, ReleaseCookie, CookieProbe};
+  bool registered = false;
+  if (owned_bootstrap) {
+    auto incomplete = policy; incomplete.probe = nullptr;
+    if (register_owned(&incomplete) || cookie->references != 1) { ReleaseCookie(cookie); return false; }
+    registered = register_owned(&policy) != 0;
+    if (registered && (register_owned(&policy) || registration(&input))) { ReleaseCookie(cookie); return false; }
+  } else {
+    auto incomplete = input; incomplete.active = nullptr;
+    if (registration(&incomplete) || cookie->references != 1) { ReleaseCookie(cookie); return false; }
+    registered = registration(&input) != 0;
+    if (registered && registration(&input)) { ReleaseCookie(cookie); return false; }
   }
-  const bool registered = registration(&input) != 0;
-  if (registered && registration(&input)) { ReleaseCookie(cookie); return false; }
   ReleaseCookie(cookie);
   if (!registered) return false;
+  const auto initial_image = Read(file);
+  if (owned_bootstrap) refuse(1); // Constructor must not call readiness.
   const auto* table = initialize(); if (!table) return false;
-  if (registration(&input)) return false;  // Cannot replace an exposed owner.
+  if (registration(&input) || register_owned(&policy)) return false;  // Owner cannot change after initialization.
+  if (owned_bootstrap && (calls() != 0 || activity() != 0 || Read(file) != initial_image)) return false;
+  refuse(0);
   std::weak_ptr<Dependencies> retained = resources;
   resources.reset(); // Module context now pins lifecycle, descriptors, jail and probe.
   if (retained.expired()) return false;
@@ -293,26 +321,30 @@ bool LoadedOwner(const char* module_path, std::shared_ptr<Dependencies>& resourc
     base.release(base.context, prepared);
     prepared = nullptr;
     if (calls() != count || Read(file) != image || retained.expired()) return false;
-    if (accept) { accepted = image; if (pending()) return false; }
+    if (accept) { accepted = image; if (pending() || activity() != 1) return false; }
     else {
       void* blocked = nullptr;
       if (!pending() || shutdown() || recover() || base.prepare(base.context, &transaction, &blocked, &error)) return false;
       refuse(0);
-      if (!recover() || pending() || Read(file) != accepted) return false;
+      if (!recover() || pending() || Read(file) != accepted || activity() != 1) return false;
     }
   }
-  if (!shutdown()) return false;
+  if (!shutdown() || activity() != 0) return false;
   // Reacquire solely for explicit test jail cleanup after observed native stop.
   resources = retained.lock(); if (!resources) return false;
   dlclose(module);
-  std::cout << "PASS: loaded v10 callbacks retain real native owner through acceptance, failed undo and recovery\n";
+  std::cout << (owned_bootstrap
+      ? "PASS: module-created pinned native owner passes loaded acceptance, failed readiness undo and recovery\n"
+      : "PASS: loaded v10 callbacks retain real native owner through acceptance, failed undo and recovery\n");
   return true;
 }
 }
 int main(int argc, char** argv) {
   if (geteuid() != 0 || argv[0][0] != '/') return 2;
-  if (argc == 3) return Helper(argv[1], argv[2]);
-  if ((argc != 1 && argc != 2) || Jailed()) return 2;
+  if (argc == 3 && (std::string(argv[1]) == "--loopback" || std::string(argv[1]) == "--probe")) return Helper(argv[1], argv[2]);
+  const bool owned_bootstrap = argc == 3 && std::string(argv[2]) == "--owned-bootstrap";
+  if ((argc != 1 && argc != 2 && !owned_bootstrap) || Jailed()) return 2;
+  if (argc > 1 && argv[1][0] != '/') return 2; // Root test loads only an explicit absolute module path.
   auto dependencies = std::make_shared<Dependencies>();
   auto& owned = dependencies->owned;
   dependencies->helper_program = argv[0];
@@ -363,8 +395,9 @@ int main(int argc, char** argv) {
   if (!service.SetActive(true, &error)) { std::cerr << error << '\n'; return 1; }
   std::cout << "PASS: actual base ntpd responds only through private-VNET loopback probe\n";
   std::cout << "Observed leap/stratum/synchronized: " << Read(owned.root + "/response") << '\n';
-  if (argc == 2) {
-    if (!LoadedOwner(argv[1], dependencies, envelope)) return 1;
+  if (argc == 2 || owned_bootstrap) {
+    if (owned_bootstrap && !service.SetActive(false, &error)) return 1;
+    if (!LoadedOwner(argv[1], dependencies, envelope, owned_bootstrap)) return 1;
     if (!owned.Stop(owned.helper) || jail_remove(owned.jid) < 0) return 1;
     owned.jid = -1;
     std::cout << "PASS: loaded native owner stopped/reaped; private VNET removed\n";
