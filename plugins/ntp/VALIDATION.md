@@ -661,7 +661,34 @@ or Proxmox settings changed. Snapshot binding does not establish exclusive reply
 ownership, listener ACL policy, future restart fencing, state readback or crash
 recovery. Ordinary activation stays disabled.
 
+## Retained activation-authority checkpoint (2026-10-13)
+
+All 62 local groups pass. Eight targeted groups pass per Linux/FreeBSD, including
+six AuthorityTimeService cases: pre-start revocation prevents lifecycle mutation;
+every activation repeats both checks; loss during actual ReadyTimeService probing
+refuses acknowledgement without automatic undo; explicit stop stays available;
+restore-to-active remains refused until authority returns; underlying failure
+is not retried; missing check blocks start but not cleanup; captured storage
+survives caller release and destruction does not invoke admission.
+
+The FreeBSD host-clock constructor retains admission and checks current policy
+and held lease identity before activation and after full readiness. This branch
+is compiled and its reusable composition is tested with injected authority and
+lifecycle. Successful real host-clock admission is deliberately NOT tested.
+Direct and module-created native ntpd VNET regressions still pass with both clock
+grants denied, observed cleanup and empty final jail listing. Linux native host
+bootstrap remains unavailable. No normal services, host clocks, management
+interfaces, global authority files or Proxmox settings changed.
+
+Rechecking admission closes stale construction-time policy reuse; it is not an
+OS restart fence or continuous endpoint reservation. The provider still must
+implement that admission policy. Failed post-readiness authority can leave a
+child live; explicit compensation may stop it, while any required restart stays
+pending until authorized. Ordinary activation/readback/crash-recovery gates stay
+open; no clock history can be rolled back.
+
 ## Infrastructure boundary
+
 
 
 With explicit approval, a narrow Proxmox INPUT exception now allows only

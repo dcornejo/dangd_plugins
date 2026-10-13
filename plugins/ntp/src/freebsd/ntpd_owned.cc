@@ -4,6 +4,7 @@
 #include "plugins/ntp/src/freebsd/ntpd_owned.h"
 #include "plugins/ntp/src/freebsd/ntpd_deployment.h"
 #include "plugins/ntp/src/process_time_service.h"
+#include "plugins/ntp/src/authority_time_service.h"
 #include "plugins/common/clock_agents.h"
 #include "plugins/common/resource_lease.h"
 #include "plugins/common/udp_owner.h"
@@ -16,21 +17,6 @@
 #endif
 namespace dang::ntp {
 namespace {
-/** Revalidate held cooperative authority before activation. Cleanup of the
- * exact owned child remains possible after path loss; never reacquire silently.
- */
-class LeaseGuard final : public TimeService {
- public:
-  LeaseGuard(TimeService& lifecycle, std::shared_ptr<native::ResourceLease> lease)
-      : lifecycle_(lifecycle), lease_(std::move(lease)) {}
-  bool Active(bool* active, std::string* error) override { return lifecycle_.Active(active, error); }
-  bool SetActive(bool active, std::string* error) override {
-    return (!active || lease_->Verify(error)) && lifecycle_.SetActive(active, error);
-  }
- private:
-  TimeService& lifecycle_;
-  std::shared_ptr<native::ResourceLease> lease_;
-};
 struct Resources {
   // Reverse destruction: lifecycle before deployment fds/child storage, then
   // caller's confinement/probe bundle. No destructor stops/reaps a live daemon.
@@ -39,7 +25,6 @@ struct Resources {
   NtpdDeployment deployment;
   native::LaunchedProcess child;
   std::unique_ptr<ProcessTimeService> lifecycle;
-  std::unique_ptr<LeaseGuard> guarded_lifecycle;
 };
 }
 std::shared_ptr<NtpdDeploymentContext> CreateOwnedNtpdContext(
@@ -76,10 +61,6 @@ std::shared_ptr<NtpdDeploymentContext> CreateOwnedNtpdContext(
       resources->deployment.executable, resources->deployment.arguments,
       resources->child, policy.process_timeout, policy.clock_jail);
   TimeService* lifecycle = resources->lifecycle.get();
-  if (resources->host_lease) {
-    resources->guarded_lifecycle = std::make_unique<LeaseGuard>(*lifecycle, resources->host_lease);
-    lifecycle = resources->guarded_lifecycle.get();
-  }
   // Exec acknowledgement precedes socket binding. Spend one bounded readiness
   // budget waiting for the exact child to bind, probing in its namespace, then
   // rechecking the binding. The dependency anchor pins this raw resource pointer
@@ -114,8 +95,20 @@ std::shared_ptr<NtpdDeploymentContext> CreateOwnedNtpdContext(
     }
     return true;
   };
-  auto ready = std::make_unique<ReadyTimeService>(*lifecycle,
+  std::unique_ptr<TimeService> ready = std::make_unique<ReadyTimeService>(*lifecycle,
       "127.0.0.1", 123, policy.readiness_timeout, std::move(owned_probe));
+  if (resources->host_lease) {
+    // Retain admission, not its construction-time boolean. The resource anchor
+    // keeps callback dependencies alive through abandoned prepared recovery.
+    // Bracket the caller check with inode verification, then bracket the entire
+    // start/readiness operation with this predicate. Stopping remains allowed
+    // after revocation and never silently acquires a replacement lease.
+    ready = std::make_unique<AuthorityTimeService>(std::move(ready),
+        [owner = resources.get(), admit = std::move(policy.admit_host_clock)](std::string* message) {
+          return owner->host_lease->Verify(message) && admit(message) &&
+                 owner->host_lease->Verify(message);
+        });
+  }
   return std::make_shared<NtpdDeploymentContext>(std::move(ready),
       resources->deployment.configuration, std::move(policy.native_prefix), resources);
 }

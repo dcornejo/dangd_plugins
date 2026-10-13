@@ -27,7 +27,8 @@ struct NtpdOwnedPolicy {
   int clock_jail = 0;
   std::shared_ptr<void> confinement_owner;
   ReadyTimeService::Probe probe;
-  /** Required only for host discipline; called by construction, not validation.
+  /** Required only for host discipline; retained and called by construction and
+   * before/after every activation/readiness, never by pure validation or stop.
    * Must establish exclusive service/clock/endpoint authority, including other
    * OS time agents, beyond dangd's generic ntp resource-domain claim. No hidden
    * blanket permission or automatic takeover is supplied by this constructor.
@@ -36,6 +37,10 @@ struct NtpdOwnedPolicy {
    * Host construction additionally retains the pre-provisioned root-private
    * /var/run/dangd/host-clock.lock cooperative lease. Admission must establish
    * that all cooperating actors use this same local authority path.
+   * Repeated calls must verify current OS restart/endpoint exclusion policy,
+   * not blindly reuse the initial admission. They must tolerate the owned daemon
+   * already being active and must not treat it as an unowned competitor.
+   * This callback is a trusted provider policy, not an implemented OS fence.
    */
   std::function<bool(std::string*)> admit_host_clock;
   std::string native_prefix;
@@ -61,7 +66,8 @@ bool ValidateNtpdOwnedPolicy(const NtpdOwnedPolicy& policy, std::string* error);
  * previously applied clock corrections. No direct time-setting API is added.
  * Production listener/control ACL policy is separate and must be established
  * before ordinary activation; this constructor is not network access policy.
- * Host activation rechecks held lease/path identity without reacquisition;
+ * Host activation rechecks retained admission and held lease/path identity
+ * before start and after readiness, without reacquisition or implicit takeover;
  * cleanup of the exact owned child remains allowed if authority validation fails.
  * Readiness spends one timeout on waiting for the exact procdesc child's UDP
  * binding, the caller's same-namespace probe, and a final binding observation.

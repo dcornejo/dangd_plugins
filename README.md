@@ -198,6 +198,9 @@ only with one another. Packaging does not weaken dangd's duplicate-owner check.
   Owned FreeBSD readiness additionally requires the exact procdesc child's UDP
   binding before/after probing; endpoint exclusivity and OS restart fencing
   remain release gates, not guarantees of these snapshots.
+  Host authority admission and lease identity are now rechecked before each
+  activation and after readiness; a construction-time decision is not reused.
+  Revocation blocks starts but preserves exact owned-child cleanup.
 
 - `ntp` has a pinned, schema-validated RFC 9249
   `ietf-ntp@2022-07-05` foundation, a side-effect-free configuration parser and

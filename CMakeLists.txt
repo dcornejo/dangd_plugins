@@ -176,6 +176,7 @@ add_library(dangd_ntp_plugin MODULE
   plugins/ntp/src/chrony_config.cc
   plugins/ntp/src/ntp_readiness.cc
   plugins/ntp/src/ready_time_service.cc
+  plugins/ntp/src/authority_time_service.cc
   plugins/ntp/src/process_time_service.cc
   plugins/common/process_launch.cc plugins/common/process_descriptor.cc
   plugins/common/process_release.cc
@@ -557,6 +558,7 @@ if(BUILD_TESTING)
       plugins/ntp/src/freebsd/ntpd_config.cc plugins/ntp/src/freebsd/ntpd_deployment.cc
       plugins/ntp/src/freebsd/ntpd_transaction.cc)
     target_sources(ntp_ntpd_vnet_native_test PRIVATE
+      plugins/ntp/src/authority_time_service.cc
       plugins/common/udp_owner.cc
       plugins/common/resource_lease.cc
       plugins/common/clock_agents.cc
@@ -680,6 +682,14 @@ if(BUILD_TESTING)
   target_link_libraries(udp_owner_test PRIVATE GTest::gtest_main)
   target_compile_options(udp_owner_test PRIVATE -Wall -Wextra -Wpedantic -Wconversion -Wshadow)
   add_test(NAME native_udp_owner COMMAND udp_owner_test)
+  add_executable(ntp_authority_time_service_test tests/ntp_authority_time_service_test.cc
+    plugins/ntp/src/authority_time_service.cc plugins/ntp/src/ready_time_service.cc
+    plugins/ntp/src/ntp_readiness.cc)
+  target_compile_features(ntp_authority_time_service_test PRIVATE cxx_std_20)
+  target_include_directories(ntp_authority_time_service_test PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
+  target_link_libraries(ntp_authority_time_service_test PRIVATE GTest::gtest_main)
+  target_compile_options(ntp_authority_time_service_test PRIVATE -Wall -Wextra -Wpedantic -Wconversion -Wshadow)
+  add_test(NAME rfc9249_retained_activation_authority COMMAND ntp_authority_time_service_test)
   add_executable(ntp_ready_time_service_test tests/ntp_ready_time_service_test.cc
     plugins/ntp/src/ready_time_service.cc plugins/ntp/src/ntp_readiness.cc
     plugins/ntp/src/freebsd/ntpd_transaction.cc plugins/ntp/src/managed_file.cc)

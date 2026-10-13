@@ -93,6 +93,11 @@ Native UDP ownership inspection uses pdgetpid and bounded KERN_PROC_FILEDESC
 sysctl records, without sockstat/netstat or numeric-PID signals. The owned ntpd
 constructor checks its child's binding before/after the namespace probe within
 one readiness budget. This adds binding provenance, not endpoint exclusivity.
+Retained host admission and cooperative lease identity now bracket full
+activation/readiness through AuthorityTimeService. The callback contract is
+read-only, bounded and non-reentrant; it never authorizes shell-based takeover.
+Observation/explicit stop remains possible after revocation. This composition
+adds no process boundary or OS-service restart fence.
 
 - `example`: no operating-system mutation and no process creation.
 - `kea`: no process creation. Configuration, status, leases, hosts,

@@ -25,6 +25,33 @@ Caller policy must still isolate/reserve the endpoint; SO_REUSEPORT, other OS
 services and future restarts are not fenced by a snapshot. This adds no dangd
 special case or new host contract and does not enable ordinary activation.
 
+## Retained activation authority
+
+`AuthorityTimeService` owns a lifecycle/readiness composition and a read-only
+authority verifier. Every activation, including a request for an already active
+service, checks current authority before delegating and again after successful
+readiness. No construction-time success is cached. Missing/refused authority
+blocks the start; failure after readiness refuses acknowledgement but never
+silently stops or relaunches the child. Observation and explicit stop bypass
+admission, while retaining the underlying exact-child safeguards.
+
+The FreeBSD host-clock constructor retains `admit_host_clock` through its
+existing dependency owner. Each boundary check verifies the held lease, invokes
+admission, then verifies the lease again. Admission must be repeatable, read-only
+and bounded; it must check current service-restart/endpoint exclusion policy,
+tolerate the deployment's already-running child, and never stop competitors,
+repair authority files or change clocks. It must not reenter the deployment
+context, whose mutex is held. The provider/operator supplies this policy; this
+change does not implement OS-service disablement or continuous fencing.
+
+If authority is revoked during start/readiness, compensation may stop the exact
+child. A rollback that must restore an active service remains unresolved until
+authority is restored and explicit recovery succeeds. Do not override admission
+to make compensation appear successful. Already applied clock corrections are
+not reversible. Destructor releases storage only, with no admission or native
+operation. Clock-denied test policy still rejects host admission, and ordinary
+production registration remains disabled.
+
 See [VALIDATION.md](VALIDATION.md) for the current platform evidence and
 infrastructure limits, including successful Linux and FreeBSD native
 translation/preflight tests following the FreeBSD include fix and recovery.

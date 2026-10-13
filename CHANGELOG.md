@@ -9,6 +9,15 @@ All notable changes to the external dangd plugin collection are recorded here.
 
 ### Changed
 
+- Retained the FreeBSD host-clock admission callback and recheck it, plus held
+  lease identity, before activation and after full readiness. Replaced the
+  start-only lease wrapper with reusable AuthorityTimeService composition.
+  Authority loss blocks acknowledgement without implicit stop/restart; exact
+  observation/cleanup bypasses admission and restoring activity requires renewed
+  authority. Six guard cases, eight targeted groups per Linux/FreeBSD and all
+  62 local groups pass; isolated FreeBSD direct/loaded regressions pass. No
+  successful host clock admission tested and no OS restart fence claimed.
+
 - Added bounded native FreeBSD UDP binding inspection attributed through
   pdgetpid to the exact live procdesc child. Owned ntpd readiness now waits for
   its binding, probes with the remaining deadline and rechecks ownership. No CLI,
