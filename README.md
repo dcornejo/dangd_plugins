@@ -193,6 +193,8 @@ only with one another. Packaging does not weaken dangd's duplicate-owner check.
   admission; ordinary activation and operational readback remain gated.
   Host construction also vetoes recognized competing clock agents through
   native FreeBSD snapshots; persistent service/endpoint exclusion remains open.
+  A shared native advisory lease now retains cooperative clock authority through
+  recovery. It is not a fence against unrelated services or privileged actors.
 
 - `ntp` has a pinned, schema-validated RFC 9249
   `ietf-ntp@2022-07-05` foundation, a side-effect-free configuration parser and

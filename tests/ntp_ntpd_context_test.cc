@@ -10,6 +10,8 @@
 #include <thread>
 #include <unistd.h>
 #include "plugins/ntp/src/freebsd/ntpd_context.h"
+#include "plugins/common/resource_lease.h"
+#include <fcntl.h>
 namespace dang::ntp {
 namespace {
 class Service final : public TimeService {
@@ -191,6 +193,27 @@ TEST_F(ContextTest, ConcurrentPreparationsIssueExactlyOneLease) {
   EXPECT_NE(static_cast<bool>(first), static_cast<bool>(second));
   EXPECT_EQ(service->mutations, 0U);
   first.reset(); second.reset(); EXPECT_FALSE(context->recovery_pending());
+}
+TEST_F(ContextTest, CooperativeAuthoritySurvivesAbandonedNativeRecovery) {
+  const auto authority_root = std::filesystem::canonical(root).string();
+  const int fd = open((root + "/authority").c_str(), O_CREAT | O_EXCL | O_WRONLY, 0600);
+  ASSERT_GE(fd, 0); close(fd);
+  auto authority = native::AcquireResourceLease(authority_root, "authority", getuid(), true, &error);
+  ASSERT_NE(authority, nullptr) << error;
+  auto deployment = std::make_shared<NtpdDeploymentContext>(
+      std::make_unique<Service>(), file, "", authority);
+  authority.reset();
+  auto prepared = deployment->Prepare(before, proposed, &error, &path); ASSERT_NE(prepared, nullptr);
+  for (const auto& action : prepared->actions()) {
+    (void)action; ASSERT_TRUE(prepared->ApplyNext(&error, &path)) << error;
+  }
+  prepared.reset(); EXPECT_TRUE(deployment->recovery_pending());
+  EXPECT_EQ(native::AcquireResourceLease(authority_root, "authority", getuid(), true, &error), nullptr);
+  ASSERT_TRUE(deployment->Recover(&error, &path)); ASSERT_TRUE(deployment->Shutdown(&error));
+  // Resolving recovery is not authority release: the deployment still owns it.
+  EXPECT_EQ(native::AcquireResourceLease(authority_root, "authority", getuid(), true, &error), nullptr);
+  deployment.reset();
+  EXPECT_NE(native::AcquireResourceLease(authority_root, "authority", getuid(), true, &error), nullptr);
 }
 }  // namespace
 }  // namespace dang::ntp

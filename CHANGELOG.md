@@ -9,6 +9,18 @@ All notable changes to the external dangd plugin collection are recorded here.
 
 ### Changed
 
+- Added shared native cooperative resource leases over pre-existing private
+  empty files, with nonblocking exclusion, trusted inode/directory revalidation
+  and exception-safe descriptor retention. FreeBSD host-clock construction now
+  requires /var/run/dangd/host-clock.lock and checks held authority before
+  activation without reacquisition; exact owned-child cleanup stays possible.
+  Four native lease tests and fifteen action/controller cases per Linux/FreeBSD,
+  loaded contracts and all 60 local groups pass. Fixed only macOS test-path
+  canonicalization, preserving symlink rejection. Isolated FreeBSD live regression
+  passes. Document advisory/crash/replacement limitations; ordinary activation,
+  unrelated-service fencing and endpoint ownership remain open. No global lab
+  file provisioned, host clock change or provider-specific dangd code.
+
 - Added provider-neutral bounded FreeBSD clock-process discovery and known-agent
   veto after explicit NTP host admission. Host candidates block with name/PID/
   jail diagnostics; jailed candidates require verified clock denial. Native

@@ -923,6 +923,43 @@ with actual denied-clock verification; direct and module-created VNET regression
 tests pass with observed cleanup. Normal host agents are neither stopped nor
 assumed absent, and host clock discipline is not granted during validation.
 
+### Retained cooperative host-authority lease
+
+`AcquireResourceLease` uses an existing private empty regular file, trusted
+directory descriptors and nonblocking native `flock`, with close-on-exec handles.
+It creates/writes/unlinks nothing. Symlinks, multiple links, nonempty contents,
+special bits and group/other permissions are refused. Verification reopens the
+trusted directory and checks directory/file inode identity and private policy
+without releasing the lock. Replacement or policy loss fails closed; it never
+repairs the file or silently reacquires another inode. Strong owners retain the
+lease across preparation release and unresolved recovery.
+
+FreeBSD host-clock construction now requires a pre-provisioned empty root-owned
+mode-0600 `/var/run/dangd/host-clock.lock`, in a root-owned trusted directory,
+after explicit admission and native known-agent veto. Provisioning on boot is
+not implemented by this constructor and no such file is created on lab hosts.
+The held lease lives in the native resource bundle. Host activation verifies
+lease identity; stopping the exact owned child remains possible after validation
+failure. Resolving recovery or stopping the service alone does not release the
+lease: final deployment ownership must end after observed shutdown.
+
+This is cooperative exclusion only. Nonparticipating OS agents are not fenced,
+and actors must use the same local filesystem/path/namespace. Privileged inode
+replacement can permit a different lease; the old owner detects it before a
+later activation, not continuously. A worker crash releases descriptor locks
+while a foreground daemon may survive: available lease is not proof of clean
+daemon state or restart recovery. OS-service restart fencing, endpoint reservation,
+safe listener/control policy, crash recovery and ordinary activation stay open.
+
+Four lease tests and fifteen action/controller cases pass on each Linux/FreeBSD
+host. They prove duplicate refusal, retained ownership after temporary/abandoned
+preparation release, permission/identity failure and final release/reacquisition.
+The recovery case uses real files and an injected lifecycle, not host clock
+discipline. All 60 local groups pass; canonicalizing macOS disposable paths fixes
+the test `/tmp` alias without weakening trusted-path rules. Existing isolated
+loaded-native FreeBSD lifecycle/recovery still passes. Successful host admission
+and its activation guard are not exercised live on these lab hosts.
+
 `CreateNtpdContextAdapter` takes a shared deployment context and frozen before/
 proposed configurations. It acquires one exclusive lease, checks native snapshot
 and action order, and copies internal checkpoint acknowledgements into stable

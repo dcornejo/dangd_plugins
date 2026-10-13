@@ -33,6 +33,9 @@ struct NtpdOwnedPolicy {
    * blanket permission or automatic takeover is supplied by this constructor.
    * A native known-agent snapshot veto follows successful admission; it does
    * not replace persistent service-restart exclusion or endpoint ownership.
+   * Host construction additionally retains the pre-provisioned root-private
+   * /var/run/dangd/host-clock.lock cooperative lease. Admission must establish
+   * that all cooperating actors use this same local authority path.
    */
   std::function<bool(std::string*)> admit_host_clock;
   std::string native_prefix;
@@ -58,6 +61,8 @@ bool ValidateNtpdOwnedPolicy(const NtpdOwnedPolicy& policy, std::string* error);
  * previously applied clock corrections. No direct time-setting API is added.
  * Production listener/control ACL policy is separate and must be established
  * before ordinary activation; this constructor is not network access policy.
+ * Host activation rechecks held lease/path identity without reacquisition;
+ * cleanup of the exact owned child remains allowed if authority validation fails.
  */
 std::shared_ptr<NtpdDeploymentContext> CreateOwnedNtpdContext(
     NtpdOwnedPolicy policy, std::string* error);

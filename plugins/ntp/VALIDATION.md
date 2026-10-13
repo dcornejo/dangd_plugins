@@ -612,6 +612,29 @@ VM-agent false positives are possible. Linux native discovery, persistent OS
 exclusion and production listener/control ACL policy remain open. Ordinary
 activation and successful host discipline remain untested/disabled.
 
+## 2026-10-13: retained cooperative resource lease
+
+All 60 local groups pass. Four native lease tests and fifteen action/controller
+cases pass on Linux and FreeBSD, including a native managed-file/fake-lifecycle
+case retaining the advisory lease after abandoned preparation and pending
+recovery. Resolution/shutdown does not release authority until final deployment
+ownership ends. Separate tests reject missing/unsafe files and names, detect
+inode replacement and permission loss, preserve lock ownership and allow final
+reacquisition. Local macOS fixtures now canonicalize /tmp to /private/tmp;
+trusted-path symlink rejection was preserved rather than bypassed.
+
+Native loaded-owner/ordinary contracts and isolated module-created FreeBSD
+ntpd regression pass, with observed child/jail cleanup and empty final listing.
+The host-mode constructor requires a pre-provisioned root-private advisory lease
+and guards activation with identity verification, but successful host authority
+is not admitted/live-tested. No global lease file is created and no normal
+service, host clock, management interface or Proxmox changes occur.
+
+The lease fences cooperating actors only, not unrelated services, privileged
+replacement or future restarts. Crash releases locks while an owned daemon may
+survive; no durable recovery/unload claim. OS-service restart exclusion, endpoint
+reservation, safe listener/control defaults and ordinary activation remain open.
+
 ## Infrastructure boundary
 
 With explicit approval, a narrow Proxmox INPUT exception now allows only

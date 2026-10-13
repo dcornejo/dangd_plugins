@@ -84,6 +84,11 @@ through sysctl and checks jailed candidates using the existing denied-clock
 preflight. It never invokes ps/service/pgrep, signals a PID or changes a clock.
 Tests verify real denied-jail ntpd exclusion without stopping normal host agents.
 This snapshot is not persistent OS-service or endpoint exclusion authority.
+The shared resource lease now uses native trusted-directory/file descriptors
+and nonblocking flock, without creation/write/unlink or CLI calls. FreeBSD host
+construction retains it through the existing resource owner and rechecks identity
+before activation. It is advisory/cooperative, not a fence against unrelated
+services or privileged replacement. No global lab authority file is provisioned.
 
 - `example`: no operating-system mutation and no process creation.
 - `kea`: no process creation. Configuration, status, leases, hosts,
