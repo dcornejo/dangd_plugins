@@ -9,6 +9,12 @@ All notable changes to the external dangd plugin collection are recorded here.
 
 ### Changed
 
+- Updated the NTP registration boundary after the common host runtime began
+  retaining successful preparations/action plans through datastore persistence
+  and accepting them through generic CommitPrepared. Release still carries no
+  public plugin outcome; production NTP registration remains gated on explicit
+  terminal-outcome/recovery dispatch. No NTP-specific host logic is introduced.
+
 - Added strong native dependency anchors to the ntpd deployment context,
   releasing lifecycle objects before their borrowed resource bundle. Added
   ownership/destruction-order and simultaneous exclusive-lease regressions;

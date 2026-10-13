@@ -374,6 +374,26 @@ shutdown still succeed. Exact processes/helpers are reaped and the jail removed;
 jls lists none. This proves native dependency storage lifetime, not loaded ABI
 registration, semantic readback or a new host outcome contract.
 
+## 2026-10-12: common runtime persistence-lifetime foundation
+
+The common host now retains successful native action plans and opaque
+preparations through the datastore write, accepting them through generic
+PluginRuntime::CommitPrepared at the existing backend post-persistence decision
+notification. Abort compensates retained native work before release. This is
+common host lifetime plumbing, not per-plugin NTP knowledge, a new public
+plugin outcome callback or durable native recovery. Worker acceptance still
+uses the existing release-only Abort request; it cannot authorize the NTP
+context's explicit Complete. Production registration remains disabled.
+
+All 487 local host tests and 53 local external-plugin groups pass.
+Startup initialization now also retains native work until required first-boot
+persistence succeeds, rather than finalizing inside Initialize.
+Generic fixtures check preparations remain retained during persistence, failed
+writes abort before restoring old state, and workers retain preparations after
+reconciliation until explicit runtime commit/abort. Native Linux/FreeBSD host
+runtime validation of this new seam has not yet been rerun; the earlier NTP
+native dependency tests are a separate recorded checkpoint.
+
 ## Infrastructure boundary
 
 With explicit approval, a narrow Proxmox INPUT exception now allows only

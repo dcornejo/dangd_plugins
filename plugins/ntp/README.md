@@ -715,8 +715,11 @@ is test-only resource composition, not an automatically registered deployment.
 
 Registration also requires a **generic** host outcome boundary. Current ABI v1–9
 `release` has no outcome argument: it runs after successful native application
-as well as aborted/rejected work. Both in-process and worker paths release
-preparations before the core finishes datastore commit persistence. Therefore
+as well as aborted/rejected work. The host now retains successful plans and
+preparations through persistence, accepting them via generic runtime
+`CommitPrepared` after the existing backend decision notification. Abort
+compensates retained actions before release. This fixes the earlier premature
+release but supplies no terminal outcome to the plugin/worker callback. Therefore
 neither `release`, all-applied checkpoints nor reconciliation success may be
 treated as authorization to call `NtpdPreparedLease::Complete`. A generalized
 contract must retain recovery authority through the real commit decision and
