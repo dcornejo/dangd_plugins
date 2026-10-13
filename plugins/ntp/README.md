@@ -3,6 +3,28 @@
 
 # RFC 9249 NTP plugin
 
+## Exact-child UDP binding readiness
+
+The reusable FreeBSD owner now checks native socket metadata before invoking
+the supplied namespace probe and again after its response. `pdgetpid` binds the
+query to the launched procdesc, not an inferred PID; liveness brackets the
+bounded `KERN_PROC_FILEDESC` snapshot. Packed records are safely unpacked as in
+[FreeBSD's native descriptor inspector](https://github.com/freebsd/freebsd-src/blob/main/lib/libutil/kinfo_getfile.c),
+with allocation limits and finite growth retries. Errors fail closed without
+stale output. Linux inspection remains unsupported and refuses authority.
+
+Exec can precede binding, so activation waits for a matching socket using one
+readiness deadline, then passes only the remaining budget to the probe. Exact
+loopback or same-family wildcard at the expected port qualifies. Construction
+still never starts or probes. Failed readiness can leave the owned child live;
+normal explicit transaction compensation/recovery must stop it, not relaunch it
+automatically. The dependency anchor pins child/probe storage without a cycle.
+
+A binding is not proof of exclusive ownership or attribution of each UDP reply.
+Caller policy must still isolate/reserve the endpoint; SO_REUSEPORT, other OS
+services and future restarts are not fenced by a snapshot. This adds no dangd
+special case or new host contract and does not enable ordinary activation.
+
 See [VALIDATION.md](VALIDATION.md) for the current platform evidence and
 infrastructure limits, including successful Linux and FreeBSD native
 translation/preflight tests following the FreeBSD include fix and recovery.

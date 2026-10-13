@@ -635,7 +635,34 @@ replacement or future restarts. Crash releases locks while an owned daemon may
 survive; no durable recovery/unload claim. OS-service restart exclusion, endpoint
 reservation, safe listener/control defaults and ordinary activation remain open.
 
+## Exact-child UDP binding checkpoint (2026-10-13)
+
+All 61 local groups pass. Three shared UDP tests cover same-family exact/wildcard
+matching, wrong ports/non-loopback expectations and cleared output on invalid
+authority. Seven targeted outcome/policy/loaded-contract/UDP groups pass on both
+Linux and FreeBSD. Linux builds the owner composition but native UDP inspection
+fails closed; this is not live Linux NTP ownership evidence.
+
+FreeBSD root direct and module-created denied-clock VNET tests pass. Native
+metadata identifies the exact live ntpd child bound at port 123; port 124 and
+a forged PID are refused. A still-live client that received the real response
+has no server binding and cannot masquerade as its owner. Ordered apply/undo,
+failed readiness recovery, retained resources and explicit shutdown still pass.
+Final jail listing is empty. LI/stratum/synchronized remains 3/0/0, not sync proof.
+
+Initial FreeBSD compilation exposed a missing netinet/in.h include, fixed before
+successful native runs. An overbroad Linux CTest selection also selected unbuilt
+historical targets and a process-launch case that failed in this environment;
+that run is not counted as passing. The seven explicitly selected built groups
+were rerun successfully. No new claim is made for that broader Linux suite.
+
+No normal services, host clocks, management interfaces, global authority files
+or Proxmox settings changed. Snapshot binding does not establish exclusive reply
+ownership, listener ACL policy, future restart fencing, state readback or crash
+recovery. Ordinary activation stays disabled.
+
 ## Infrastructure boundary
+
 
 With explicit approval, a narrow Proxmox INPUT exception now allows only
 established/related replies from the lab management subnet on vmbr3. The

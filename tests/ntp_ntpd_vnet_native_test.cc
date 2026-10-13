@@ -30,6 +30,7 @@
 #include <dlfcn.h>
 #include "plugins/common/process_descriptor.h"
 #include "plugins/common/process_release.h"
+#include "plugins/common/udp_owner.h"
 #include "plugins/ntp/src/process_time_service.h"
 #include "plugins/ntp/src/ready_time_service.h"
 #include "plugins/ntp/src/freebsd/ntpd_deployment.h"
@@ -175,6 +176,16 @@ struct Owned {
       std::this_thread::sleep_for(10ms);
     }
     const bool observed = std::filesystem::exists(marker);
+    // A client that received an actual reply is still not the server owner.
+    // Helper closes its probe socket before publishing, then remains alive.
+    std::vector<dang::native::UdpBinding> bindings;
+    if (observed && mode == "--probe" &&
+        (!dang::native::ReadOwnedUdpBindings(helper, &bindings, error) ||
+         dang::native::HasLoopbackUdpBinding(bindings, "127.0.0.1", 123))) {
+      const bool stopped = Stop(helper);
+      if (stopped) *error = "responsive NTP client must not own server binding";
+      return false;
+    }
     if (!Stop(helper)) { *error = "owned probe helper stop failed"; return false; }
     if (!observed) {
       std::ifstream diagnostic(marker + ".error");
@@ -396,6 +407,17 @@ int main(int argc, char** argv) {
   if (!service.SetActive(true, &error)) { std::cerr << error << '\n'; return 1; }
   std::cout << "PASS: actual base ntpd responds only through private-VNET loopback probe\n";
   std::cout << "Observed leap/stratum/synchronized: " << Read(owned.root + "/response") << '\n';
+  // A responsive endpoint alone is insufficient. Inspect the actual child and
+  // refuse forged launch identities without ever signaling their numeric PID.
+  std::vector<dang::native::UdpBinding> bindings;
+  if (!dang::native::ReadOwnedUdpBindings(owned.daemon, &bindings, &error) ||
+      !dang::native::HasLoopbackUdpBinding(bindings, "127.0.0.1", 123) ||
+      dang::native::HasLoopbackUdpBinding(bindings, "127.0.0.1", 124)) {
+    std::cerr << error << '\n'; return 1;
+  }
+  auto forged = owned.daemon; ++forged.pid;
+  if (dang::native::ReadOwnedUdpBindings(forged, &bindings, &error) || !bindings.empty()) return 1;
+  std::cout << "PASS: exact procdesc child owns UDP binding; wrong port and forged PID refused\n";
   // Host-wide visibility is read-only. Identify our exact real daemon, then
   // prove only its verified denied-clock jail permits exclusion. Do not stop
   // normal host agents or assume the complete host snapshot is conflict-free.

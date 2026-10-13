@@ -89,6 +89,10 @@ and nonblocking flock, without creation/write/unlink or CLI calls. FreeBSD host
 construction retains it through the existing resource owner and rechecks identity
 before activation. It is advisory/cooperative, not a fence against unrelated
 services or privileged replacement. No global lab authority file is provisioned.
+Native UDP ownership inspection uses pdgetpid and bounded KERN_PROC_FILEDESC
+sysctl records, without sockstat/netstat or numeric-PID signals. The owned ntpd
+constructor checks its child's binding before/after the namespace probe within
+one readiness budget. This adds binding provenance, not endpoint exclusivity.
 
 - `example`: no operating-system mutation and no process creation.
 - `kea`: no process creation. Configuration, status, leases, hosts,

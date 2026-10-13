@@ -9,6 +9,14 @@ All notable changes to the external dangd plugin collection are recorded here.
 
 ### Changed
 
+- Added bounded native FreeBSD UDP binding inspection attributed through
+  pdgetpid to the exact live procdesc child. Owned ntpd readiness now waits for
+  its binding, probes with the remaining deadline and rechecks ownership. No CLI,
+  PID signals or dangd runtime/ABI changes. Three shared tests, seven targeted
+  groups per Linux/FreeBSD and all 61 local groups pass; denied-clock direct and
+  module-created VNET regressions pass. Bind snapshots do not prove exclusivity,
+  response attribution, OS restart fencing or operational state fidelity.
+
 - Added shared native cooperative resource leases over pre-existing private
   empty files, with nonblocking exclusion, trusted inode/directory revalidation
   and exception-safe descriptor retention. FreeBSD host-clock construction now

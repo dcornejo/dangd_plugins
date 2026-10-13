@@ -166,6 +166,7 @@ endif()
 # This development target deliberately is not installed or packaged until a
 # native Linux/FreeBSD adapter can acknowledge apply and rollback operations.
 add_library(dangd_ntp_plugin MODULE
+  plugins/common/udp_owner.cc
   plugins/common/resource_lease.cc
   plugins/common/clock_agents.cc
   plugins/ntp/src/chrony_deployment.cc
@@ -556,6 +557,7 @@ if(BUILD_TESTING)
       plugins/ntp/src/freebsd/ntpd_config.cc plugins/ntp/src/freebsd/ntpd_deployment.cc
       plugins/ntp/src/freebsd/ntpd_transaction.cc)
     target_sources(ntp_ntpd_vnet_native_test PRIVATE
+      plugins/common/udp_owner.cc
       plugins/common/resource_lease.cc
       plugins/common/clock_agents.cc
       plugins/ntp/src/freebsd/ntpd_owned.cc
@@ -671,6 +673,13 @@ if(BUILD_TESTING)
   target_link_libraries(resource_lease_test PRIVATE GTest::gtest_main)
   target_compile_options(resource_lease_test PRIVATE -Wall -Wextra -Wpedantic -Wconversion -Wshadow)
   add_test(NAME native_cooperative_resource_lease COMMAND resource_lease_test)
+  add_executable(udp_owner_test tests/udp_owner_test.cc
+    plugins/common/udp_owner.cc plugins/common/process_descriptor.cc)
+  target_compile_features(udp_owner_test PRIVATE cxx_std_20)
+  target_include_directories(udp_owner_test PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
+  target_link_libraries(udp_owner_test PRIVATE GTest::gtest_main)
+  target_compile_options(udp_owner_test PRIVATE -Wall -Wextra -Wpedantic -Wconversion -Wshadow)
+  add_test(NAME native_udp_owner COMMAND udp_owner_test)
   add_executable(ntp_ready_time_service_test tests/ntp_ready_time_service_test.cc
     plugins/ntp/src/ready_time_service.cc plugins/ntp/src/ntp_readiness.cc
     plugins/ntp/src/freebsd/ntpd_transaction.cc plugins/ntp/src/managed_file.cc)

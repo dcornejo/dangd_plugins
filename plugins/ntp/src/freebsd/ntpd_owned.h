@@ -63,6 +63,9 @@ bool ValidateNtpdOwnedPolicy(const NtpdOwnedPolicy& policy, std::string* error);
  * before ordinary activation; this constructor is not network access policy.
  * Host activation rechecks held lease/path identity without reacquisition;
  * cleanup of the exact owned child remains allowed if authority validation fails.
+ * Readiness spends one timeout on waiting for the exact procdesc child's UDP
+ * binding, the caller's same-namespace probe, and a final binding observation.
+ * This is a live snapshot, not exclusive socket/reply ownership or restart fencing.
  */
 std::shared_ptr<NtpdDeploymentContext> CreateOwnedNtpdContext(
     NtpdOwnedPolicy policy, std::string* error);
