@@ -106,6 +106,7 @@ std::shared_ptr<NtpdDeploymentContext> CreateOwnedNtpdContext(
     ready = std::make_unique<AuthorityTimeService>(std::move(ready),
         [owner = resources.get(), admit = std::move(policy.admit_host_clock)](std::string* message) {
           return owner->host_lease->Verify(message) && admit(message) &&
+                 native::CheckHostClockAgents(owner->child, message) &&
                  owner->host_lease->Verify(message);
         });
   }

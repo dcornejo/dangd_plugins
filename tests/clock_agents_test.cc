@@ -38,4 +38,14 @@ TEST(ClockAgents, SnapshotRefusesMissingOutputOrUnavailableHostVisibility) {
     EXPECT_FALSE(ReadHostClockProcesses(&output, &error)); EXPECT_TRUE(output.empty());
   }
 }
+TEST(ClockAgents, OwnedExemptionRefusesPartialOrForgedAuthorityAndClearsOutput) {
+  std::string error;
+  EXPECT_FALSE(ReadOtherHostClockProcesses({}, nullptr, &error));
+  for (const auto& child : {LaunchedProcess{-1, 42}, LaunchedProcess{0, -1},
+                           LaunchedProcess{0, 1}, LaunchedProcess{-2, -1}}) {
+    std::vector<ClockProcess> output{{"stale", 42, 0}};
+    EXPECT_FALSE(ReadOtherHostClockProcesses(child, &output, &error)); EXPECT_TRUE(output.empty());
+    EXPECT_FALSE(CheckHostClockAgents(child, &error));
+  }
+}
 }

@@ -43,6 +43,16 @@ tolerate the deployment's already-running child, and never stop competitors,
 repair authority files or change clocks. It must not reenter the deployment
 context, whose mutex is held. The provider/operator supplies this policy; this
 change does not implement OS-service disablement or continuous fencing.
+The native recognized-clock-agent veto now also runs at both activation
+boundaries. At the pre-start boundary an empty child record excludes nothing;
+after readiness it excludes only the live procdesc-owned process. The native
+PID must match the retained launch record, occur exactly once in the host-wide
+snapshot and remain live afterward. Forged, partial, missing or exited identity
+fails closed. Other ntpd/chronyd/VM clock agents remain subject to the existing
+veto and verified jail-clock-denial policy. This does not whitelist an executable
+name or a whole jail, disable an rc service, prevent a future restart or detect
+custom/renamed clock setters. Administrator admission is still required, and no
+successful host-clock activation was exercised on the lab machines.
 
 If authority is revoked during start/readiness, compensation may stop the exact
 child. A rollback that must restore an active service remains unresolved until

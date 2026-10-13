@@ -103,6 +103,11 @@ file/lease I/O, including permission loss during injected readiness and explicit
 repair/retry. They spawn no command programs or real daemon and do not change
 normal host service policy. Restored bytes do not discharge an unmet service-
 activity obligation.
+Known-clock-agent checks now repeat around activation through native FreeBSD
+process snapshots. An owned-child exemption is derived from a live procdesc with
+pdgetpid, never from a process-name whitelist or unchecked numeric PID. Other
+processes remain in the veto, and inspection never signals their PID or invokes
+ps/pgrep/service. Normal rc services and restart policy are not modified.
 
 - `example`: no operating-system mutation and no process creation.
 - `kea`: no process creation. Configuration, status, leases, hosts,

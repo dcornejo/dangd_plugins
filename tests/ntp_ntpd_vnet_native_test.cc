@@ -146,8 +146,11 @@ struct Owned {
   bool Stop(dang::native::LaunchedProcess& child) {
     if (child.descriptor < 0) return child.pid == -1;
     std::string error;
-    return dang::native::StopProcessDescriptor(child.descriptor, 3s, &error) &&
-           dang::native::ReleaseExitedProcess(&child, &error);
+    if (!dang::native::StopProcessDescriptor(child.descriptor, 3s, &error)) return false;
+    std::vector<dang::native::ClockProcess> stale{{"stale", 42, 0}};
+    if (dang::native::ReadOtherHostClockProcesses(child, &stale, &error) || !stale.empty())
+      return false; // An exited procdesc must never authorize an exemption.
+    return dang::native::ReleaseExitedProcess(&child, &error);
   }
   ~Owned() {
     // Test-only emergency cleanup, never a production automatic escalation.
@@ -185,6 +188,22 @@ struct Owned {
       const bool stopped = Stop(helper);
       if (stopped) *error = "responsive NTP client must not own server binding";
       return false;
+    }
+    if (observed && mode == "--probe" && daemon.pid > 0) {
+      // Exempting a live client must not exempt another process in the same
+      // jail. The actual ntpd remains a competitor unless its clock denial is
+      // independently verified; no process-name or namespace-wide whitelist.
+      std::vector<dang::native::ClockProcess> others, server;
+      if (!dang::native::ReadOtherHostClockProcesses(helper, &others, error)) {
+        (void)Stop(helper); return false;
+      }
+      for (const auto& process : others)
+        if (process.pid == daemon.pid) server.push_back(process);
+      std::string veto;
+      if (server.size() != 1 || dang::native::RefuseKnownClockAgents(server, {}, &veto)) {
+        (void)Stop(helper);
+        *error = "owned client exemption incorrectly removed server veto"; return false;
+      }
     }
     if (!Stop(helper)) { *error = "owned probe helper stop failed"; return false; }
     if (!observed) {
@@ -429,6 +448,16 @@ int main(int argc, char** argv) {
       !dang::native::RefuseKnownClockAgents(ours, dang::native::ValidateClockDeniedJail, &error) ||
       dang::native::RefuseKnownClockAgents(ours, {}, &error)) return 1;
   std::cout << "PASS: native process snapshot identifies ntpd; exclusion requires verified clock-denied jail\n";
+  std::vector<dang::native::ClockProcess> others;
+  if (!dang::native::ReadOtherHostClockProcesses(owned.daemon, &others, &error)) return 1;
+  bool parent_visible = false;
+  for (const auto& process : others) {
+    if (process.pid == owned.daemon.pid) return 1;
+    if (process.pid == getpid()) parent_visible = true;
+  }
+  if (!parent_visible || dang::native::ReadOtherHostClockProcesses(forged, &others, &error) ||
+      !others.empty()) return 1;
+  std::cout << "PASS: repeated host snapshot excludes only exact owned child; forged exemption refused\n";
   if (argc == 2 || owned_bootstrap) {
     if (owned_bootstrap && !service.SetActive(false, &error)) return 1;
     if (!LoadedOwner(argv[1], dependencies, envelope, owned_bootstrap)) return 1;

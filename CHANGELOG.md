@@ -9,6 +9,15 @@ All notable changes to the external dangd plugin collection are recorded here.
 
 ### Changed
 
+- Repeat the native known-clock-agent veto before activation and after readiness,
+  in addition to retained admission/lease checks. Added exact live-procdesc
+  exemption: canonical empty child excludes nothing, forged/partial/exited
+  records fail closed, and no name/jail-wide whitelist is used. Five common
+  cases per Linux/FreeBSD, six targeted groups per OS and all 62 local groups
+  pass; direct/module-created denied-clock FreeBSD regressions validate native
+  identity/exemption and cleanup. No OS service disablement, restart fencing,
+  host-clock activation or dangd runtime/ABI special case is claimed.
+
 - Added end-to-end controller/file regression coverage for revoked host admission
   and actual cooperative-lease permission loss during readiness. Partial file/
   stop compensation remains pending when accepted activity cannot be restored;

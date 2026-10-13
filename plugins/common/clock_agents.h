@@ -7,6 +7,7 @@
 #include <string>
 #include <vector>
 #include <sys/types.h>
+#include "plugins/common/process_launch.h"
 namespace dang::native {
 /** Kernel-observed identity for exclusion/diagnostics, never signaling authority. */
 struct ClockProcess {
@@ -26,10 +27,26 @@ bool RefuseKnownClockAgents(std::span<const ClockProcess> processes,
  * times and checks ABI/record sizes. Unsupported platforms fail closed.
  */
 bool ReadHostClockProcesses(std::vector<ClockProcess>* processes, std::string* error);
+/** Snapshot other processes while excluding only an exact live owned child.
+ * An empty {-1,-1} launch record excludes nothing. Otherwise FreeBSD pdgetpid
+ * must match the supplied record; liveness brackets the host-wide snapshot and
+ * exactly one matching kernel process is required. No name-based exemption or
+ * unchecked PID is accepted. Output is cleared on any failure. Caller serializes
+ * descriptor lifetime, retains ownership, and separately trusts the executable.
+ * This is read-only visibility, not process signaling or future restart fencing.
+ */
+bool ReadOtherHostClockProcesses(const LaunchedProcess& owned,
+    std::vector<ClockProcess>* processes, std::string* error);
 /** Snapshot exclusion using native process/jail APIs, never service CLI/shell.
  * Does not disable services, reserve endpoints, fence future restarts, detect
  * renamed/custom setters or replace administrator authority admission. A
  * retained OS-agent/endpoint exclusion policy remains separately required.
  */
 bool CheckHostClockAgents(std::string* error);
+/** Repeat known-agent veto while allowing only the exact retained owned child.
+ * All other recognized agents still require native verified clock denial.
+ * Unsupported inspection, exited/forged child authority or missing records
+ * fail closed. No automatic stop/adoption or continuous exclusion is supplied.
+ */
+bool CheckHostClockAgents(const LaunchedProcess& owned, std::string* error);
 }

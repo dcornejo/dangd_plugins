@@ -204,6 +204,8 @@ only with one another. Packaging does not weaken dangd's duplicate-owner check.
   Controller/file tests now verify that partial compensation stays pending
   across prepared release until accepted activity can be restored with renewed
   authority; restored bytes alone do not count as completed rollback.
+  The recognized-clock-agent scan also repeats around host activation, exempting
+  only the exact live owned child rather than every process with its name.
 
 - `ntp` has a pinned, schema-validated RFC 9249
   `ietf-ntp@2022-07-05` foundation, a side-effect-free configuration parser and

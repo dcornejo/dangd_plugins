@@ -713,6 +713,30 @@ or a production activation claim. No normal services, host clocks, management
 interfaces or Proxmox settings changed. Existing activation/readback gates stay
 open.
 
+## Repeated native clock-agent veto checkpoint (2026-10-13)
+
+All 62 local groups pass. Five shared clock-agent cases and six targeted groups
+pass per Linux/FreeBSD. New invalid-authority cases refuse partial and forged
+child records and clear stale output. FreeBSD host activation/readiness now also
+repeats the native known-agent scan, alongside retained admission/lease checks;
+successful real host-clock admission remains deliberately untested.
+
+Direct and module-created denied-clock FreeBSD VNET regressions pass. Real host
+snapshots exclude only the exact procdesc-owned ntpd and retain the parent;
+forged exemption and exited helper procdescs refuse/clear output. Exempting a
+live client leaves its separately owned server in the veto, even in the same
+jail. Native lifecycle/readiness, failed undo/recovery, explicit stop/reap and
+jail cleanup still pass, final listing empty. Initial live harness expectations
+were corrected to stop assuming it owns the module-created child after transfer;
+the production inspector was unchanged by that test correction.
+
+FreeBSD rc.d/ntpd was inspected read-only: its independent start path is not
+fenced by these snapshots. No rc configuration, normal service, host clock,
+management interface, global authority file or Proxmox setting was changed.
+Native Linux process discovery remains unavailable. A clean boundary snapshot
+is not continuous exclusion, endpoint reservation or proof of no custom setter;
+OS restart fencing, ordinary activation/readback and crash recovery stay open.
+
 ## Infrastructure boundary
 
 

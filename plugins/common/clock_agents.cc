@@ -3,6 +3,7 @@
 /** @file Native bounded process discovery and conservative clock-agent veto. */
 #include "plugins/common/clock_agents.h"
 #include "plugins/common/process_launch.h"
+#include "plugins/common/process_descriptor.h"
 #include <algorithm>
 #include <array>
 #include <cerrno>
@@ -12,6 +13,7 @@
 #include <sys/param.h>
 #include <sys/sysctl.h>
 #include <sys/user.h>
+#include <sys/procdesc.h>
 #endif
 namespace dang::native {
 namespace {
@@ -80,6 +82,44 @@ bool ReadHostClockProcesses(std::vector<ClockProcess>* processes, std::string* e
 bool CheckHostClockAgents(std::string* error) {
   std::vector<ClockProcess> processes;
   return ReadHostClockProcesses(&processes, error) &&
+      RefuseKnownClockAgents(processes, ValidateClockDeniedJail, error);
+}
+bool ReadOtherHostClockProcesses(const LaunchedProcess& owned,
+    std::vector<ClockProcess>* processes, std::string* error) {
+  if (error) error->clear();
+  if (!processes) return Fail("missing other-clock-process output", error);
+  processes->clear();
+  // Only the canonical empty launch record means there is no child. Partial
+  // records must not silently disable identity checks during recovery.
+  if (owned.descriptor == -1 && owned.pid == -1)
+    return ReadHostClockProcesses(processes, error);
+  if (owned.descriptor < 0 || owned.pid <= 0)
+    return Fail("invalid owned clock-agent launch record", error);
+#if defined(__FreeBSD__)
+  pid_t pid = -1;
+  if (pdgetpid(owned.descriptor, &pid) != 0 || pid != owned.pid)
+    return Fail("owned clock-agent procdesc identity mismatch", error);
+  bool alive = false;
+  if (!ProcessDescriptorAlive(owned.descriptor, &alive, error)) return false;
+  if (!alive) return Fail("owned clock agent exited before inspection", error);
+  std::vector<ClockProcess> snapshot;
+  if (!ReadHostClockProcesses(&snapshot, error)) return false;
+  if (std::count_if(snapshot.begin(), snapshot.end(),
+      [pid](const ClockProcess& process) { return process.pid == pid; }) != 1)
+    return Fail("owned clock agent is missing or duplicated in host snapshot", error);
+  // Metadata PID is read-only, derived from a retained native process reference,
+  // and never used for a signal. A later exit invalidates this entire snapshot.
+  std::erase_if(snapshot, [pid](const ClockProcess& process) { return process.pid == pid; });
+  if (!ProcessDescriptorAlive(owned.descriptor, &alive, error)) return false;
+  if (!alive) return Fail("owned clock agent exited during inspection", error);
+  *processes = std::move(snapshot); return true;
+#else
+  return Fail("native owned clock-agent discovery requires FreeBSD", error);
+#endif
+}
+bool CheckHostClockAgents(const LaunchedProcess& owned, std::string* error) {
+  std::vector<ClockProcess> processes;
+  return ReadOtherHostClockProcesses(owned, &processes, error) &&
       RefuseKnownClockAgents(processes, ValidateClockDeniedJail, error);
 }
 }

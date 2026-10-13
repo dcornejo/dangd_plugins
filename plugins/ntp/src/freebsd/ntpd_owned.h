@@ -41,6 +41,8 @@ struct NtpdOwnedPolicy {
    * not blindly reuse the initial admission. They must tolerate the owned daemon
    * already being active and must not treat it as an unowned competitor.
    * This callback is a trusted provider policy, not an implemented OS fence.
+   * A native known-agent scan also brackets activation/readiness, excluding
+   * only the exact live procdesc child; it does not whitelist all ntpd processes.
    */
   std::function<bool(std::string*)> admit_host_clock;
   std::string native_prefix;
