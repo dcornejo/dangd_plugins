@@ -9,6 +9,17 @@ All notable changes to the external dangd plugin collection are recorded here.
 
 ### Changed
 
+- Composed native Linux service-mask checks into explicit provider-local NTP
+  admission with a frozen reviewed unit set, retained additional host authority,
+  self/duplicate/unsafe-unit refusal and one scan budget. Native inspection now
+  shares the remaining budget across D-Bus calls instead of restarting a timeout
+  per method. Construction is nonmutating; activation checks before/after and
+  exact cleanup remains possible after revocation. Seven policy cases per
+  Linux/FreeBSD and all 64 local groups pass; native Linux disposable-mask tests
+  validate missing-mask refusal and mask loss during injected activity. No real
+  clock service or host clock changes; ordinary registration and FreeBSD fencing
+  remain gated, with core runtime/ABI unchanged.
+
 - Added shared read-only native systemd service-start inhibition checks: exact
   unit name, persistent mask, manager LoadState=masked and stable nonrunning
   ActiveState, followed by mask revalidation. Disabled/runtime-only masks fail

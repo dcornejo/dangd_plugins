@@ -100,12 +100,27 @@ bool SystemdUnitActive(std::string_view unit, bool* active,
   return true;
 }
 bool SystemdUnitStartInhibited(std::string_view unit, std::string* error) {
+  return SystemdUnitStartInhibited(unit, std::chrono::seconds(5), error);
+}
+bool SystemdUnitStartInhibited(std::string_view unit, std::chrono::milliseconds timeout,
+                              std::string* error) {
   if (error) error->clear();
   if (!ValidSystemdFenceUnit(unit)) return Fail("invalid exact systemd fence service name", error);
+  if (timeout.count() < 1 || timeout > std::chrono::seconds(30))
+    return Fail("systemd fence budget must be between 1 and 30000 ms", error);
+  const auto deadline = std::chrono::steady_clock::now() + timeout;
   const std::string name(unit);
   Bus bus;
   if (!Open(&bus, error)) return false;
+  auto budget = [&]() {
+    const auto left = std::chrono::duration_cast<std::chrono::microseconds>(
+        deadline - std::chrono::steady_clock::now());
+    if (left.count() <= 0) return Fail("systemd fence inspection budget expired", error);
+    const int result = sd_bus_set_method_call_timeout(bus.bus, static_cast<std::uint64_t>(left.count()));
+    return result >= 0 || BusFailure("set systemd fence budget", result, bus, error);
+  };
   auto mask = [&](std::string* observed) {
+    if (!budget()) return false;
     sd_bus_message_unref(bus.reply); bus.reply = nullptr;
     const int result = sd_bus_call_method(bus.bus, kService, kPath, kManager,
         "GetUnitFileState", &bus.error, &bus.reply, "s", name.c_str());
@@ -123,6 +138,7 @@ bool SystemdUnitStartInhibited(std::string_view unit, std::string* error) {
   // properties directly; disappearing objects fail closed. Mask revalidation
   // follows observation, but these calls are still not an atomic OS fence.
   sd_bus_message_unref(bus.reply); bus.reply = nullptr;
+  if (!budget()) return false;
   int result = sd_bus_call_method(bus.bus, kService, kPath, kManager, "LoadUnit",
       &bus.error, &bus.reply, "s", name.c_str());
   if (result < 0) return BusFailure("resolve masked unit", result, bus, error);
@@ -131,6 +147,7 @@ bool SystemdUnitStartInhibited(std::string_view unit, std::string* error) {
     return Fail("invalid masked unit object path", error);
   const std::string object_path(object);
   for (auto property : {std::pair{"ActiveState", &state}, std::pair{"LoadState", &loaded}}) {
+    if (!budget()) return false;
     char* value = nullptr;
     result = sd_bus_get_property_string(bus.bus, kService, object_path.c_str(),
         "org.freedesktop.systemd1.Unit", property.first, &bus.error, &value);
@@ -138,6 +155,8 @@ bool SystemdUnitStartInhibited(std::string_view unit, std::string* error) {
     *property.second = value ? value : ""; free(value);
   }
   if (!mask(&after)) return false;
+  if (std::chrono::steady_clock::now() >= deadline)
+    return Fail("systemd fence inspection budget expired", error);
   return PersistentSystemdFenceState(after, state, loaded) ||
       Fail("competing service mask or inactive state was not confirmed: " + name, error);
 }

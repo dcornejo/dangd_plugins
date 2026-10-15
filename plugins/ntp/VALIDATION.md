@@ -764,6 +764,37 @@ fencing, administrative migration and activation/readback/crash-recovery gates
 remain open. Named-unit masking does not fence privileged/direct/alternate-unit
 starts or prove absence of lingering processes.
 
+## Explicit Linux NTP admission checkpoint (2026-10-14)
+
+All 64 local groups pass. Seven explicit admission-policy cases pass on Linux
+and FreeBSD: construction has no callbacks; incomplete/unsafe/duplicate/self-
+conflicting/oversized policies refuse; frozen lists and authority dependencies
+survive caller release; mask refusal short-circuits with exact unit attribution;
+revocation during a clean scan refuses; late inspection/admission expires the
+aggregate budget without more unit calls; unsupported native factory refuses.
+
+Native Linux disposable-mask tests now exercise the production admission factory
+over injected in-memory service activity. Missing masks prevent activity; a
+persistent loaded/inactive mask admits it; actual StartUnit still returns
+UnitMasked. Explicit test unmask during delegated activity makes the post-check
+refuse, with no implicit stop or retry. Further activation is blocked while
+observation/explicit stop works even after additional admission is revoked.
+Only test-owned masks are changed, manager definitions reloaded through D-Bus;
+final mask removal is verified. No clock daemon or normal service is started.
+
+The native inhibition helper now shares an aggregate method-call budget and
+refuses over-budget acknowledgement; the default remains five seconds, not five
+seconds per method. Bus connection/kernel delays and arbitrary trusted callbacks
+are not preemptible real-time guarantees. Tests cover deadline logic with injected
+delays, not an intentionally stalled real bus.
+
+This closes explicit mask-policy/activation-guard composition, NOT production
+NTP registration, real chrony ownership/readiness, complete unit/alias policy,
+global Linux process exclusion or equivalent FreeBSD fencing. The supplied
+lifecycle must separately prove the declared owned-unit identity. Real clock
+services, host clocks, management interfaces and Proxmox remain untouched;
+normal activation/readback and durable recovery gates stay open.
+
 ## Infrastructure boundary
 
 

@@ -113,7 +113,13 @@ ActiveState/LoadState through native D-Bus. It is read-only and never invokes
 systemctl or masks real services. A separate explicit native test uses the
 manager's MaskUnitFiles/UnmaskUnitFiles/Reload API on its unique absent test name;
 StartUnit is refused by its persistent mask and no daemon executable exists.
-Mask removal is verified. This primitive is not yet wired into NTP bootstrap.
+Mask removal is verified. This primitive is not yet used by ordinary NTP bootstrap.
+An explicit provider-local Linux NTP authority-service factory now composes the
+native reader with retained host admission and a frozen reviewed competing-unit
+set. One remaining budget is shared across the scan/native method calls. It
+introduces no command boundary or automatic takeover, and is not called by
+ordinary module registration. Native tests use real disposable masks and injected
+activity; no clock daemon is started. Process/endpoint authority remains separate.
 
 - `example`: no operating-system mutation and no process creation.
 - `kea`: no process creation. Configuration, status, leases, hosts,

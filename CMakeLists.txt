@@ -177,6 +177,7 @@ add_library(dangd_ntp_plugin MODULE
   plugins/ntp/src/ntp_readiness.cc
   plugins/ntp/src/ready_time_service.cc
   plugins/ntp/src/authority_time_service.cc
+  plugins/ntp/src/systemd_admission.cc
   plugins/ntp/src/process_time_service.cc
   plugins/common/process_launch.cc plugins/common/process_descriptor.cc
   plugins/common/process_release.cc
@@ -676,6 +677,17 @@ if(BUILD_TESTING)
   target_link_libraries(systemd_fence_policy_test PRIVATE GTest::gtest_main)
   target_compile_options(systemd_fence_policy_test PRIVATE -Wall -Wextra -Wpedantic -Wconversion -Wshadow)
   add_test(NAME native_persistent_service_fence_policy COMMAND systemd_fence_policy_test)
+  add_executable(ntp_systemd_admission_test tests/ntp_systemd_admission_test.cc
+    plugins/ntp/src/systemd_admission.cc plugins/ntp/src/authority_time_service.cc)
+  target_compile_features(ntp_systemd_admission_test PRIVATE cxx_std_20)
+  target_include_directories(ntp_systemd_admission_test PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
+  target_link_libraries(ntp_systemd_admission_test PRIVATE GTest::gtest_main)
+  target_compile_options(ntp_systemd_admission_test PRIVATE -Wall -Wextra -Wpedantic -Wconversion -Wshadow)
+  if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+    target_sources(ntp_systemd_admission_test PRIVATE plugins/common/systemd_unit.cc)
+    target_link_libraries(ntp_systemd_admission_test PRIVATE PkgConfig::DANG_SYSTEMD)
+  endif()
+  add_test(NAME rfc9249_explicit_systemd_admission COMMAND ntp_systemd_admission_test)
   add_executable(resource_lease_test tests/resource_lease_test.cc
     plugins/common/resource_lease.cc plugins/common/trusted_path.cc)
   target_compile_features(resource_lease_test PRIVATE cxx_std_20)
@@ -756,7 +768,8 @@ if(BUILD_TESTING)
   endif()
   if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
     add_executable(systemd_fence_native_test tests/systemd_fence_native_test.cc
-      plugins/common/systemd_unit.cc)
+      plugins/common/systemd_unit.cc plugins/ntp/src/systemd_admission.cc
+      plugins/ntp/src/authority_time_service.cc)
     target_compile_features(systemd_fence_native_test PRIVATE cxx_std_20)
     target_include_directories(systemd_fence_native_test PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
     target_link_libraries(systemd_fence_native_test PRIVATE PkgConfig::DANG_SYSTEMD)

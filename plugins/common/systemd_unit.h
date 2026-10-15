@@ -3,6 +3,7 @@
 #ifndef DANG_PLUGINS_COMMON_SYSTEMD_UNIT_H_
 #define DANG_PLUGINS_COMMON_SYSTEMD_UNIT_H_
 #include <cstdint>
+#include <chrono>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -33,14 +34,20 @@ inline bool PersistentSystemdFenceState(std::string_view file_state,
  * Read-only native D-Bus calls observe mask, ActiveState/LoadState, then mask again.
  * Require loaded state masked too: a disk mask alone may leave stale manager policy.
  * Missing/unknown/transitional state fails closed. No stop, mask, unmask, reload
- * or configuration repair occurs. Uses existing per-method five-second bounds,
- * not an atomic snapshot or one aggregate timeout. Operator supplies the complete
+ * or configuration repair occurs. Default method-call budget is five seconds
+ * across all D-Bus calls, not an atomic snapshot. Operator supplies the complete
  * list of competing units/aliases and manages persistent masks separately.
  * A privileged unmask, direct executable launch, alternate/transient unit or
  * separate manager bypasses this check; agent scans/authority policy remain
  * required. This is not proof that already-running child processes are absent.
  */
 bool SystemdUnitStartInhibited(std::string_view unit, std::string* error);
+/** As above with a 1..30000 ms aggregate D-Bus budget. Connection setup/kernel
+ * scheduling and caller callbacks are not preemptible deadlines. Checks the
+ * remaining budget before each method; over-budget replies cannot grant admission.
+ */
+bool SystemdUnitStartInhibited(std::string_view unit, std::chrono::milliseconds timeout,
+                              std::string* error);
 /** Configured command returned by the native systemd Service interface. */
 struct UnitCommand {
   std::string executable;

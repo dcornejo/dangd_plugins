@@ -40,8 +40,9 @@ This is an admission building block, not an automatic takeover or a registered
 Linux NTP owner. The operator must separately establish persistent masks for
 the complete competing-unit/alias set and ensure the dedicated owned service is
 not masked. The helper never stops, masks/unmasks, reloads or repairs services.
-Native methods have five-second bounds individually, not one atomic observation
-or aggregate timeout. Provider admission must repeat checks and retain process/
+Native mask inspection now shares one five-second default budget across all
+D-Bus calls; this is not atomic, and connection/kernel delays are not preemptible.
+Provider admission must repeat checks and retain process/
 clock/endpoint authority independently. A privileged unmask, another unit or
 manager, direct executable launch or lingering processes can bypass named-unit
 start inhibition; no claim of global clock-agent absence follows.
@@ -53,8 +54,41 @@ It tests runtime refusal, persistent admission, native `StartUnit` rejection
 with `UnitMasked`, and admission revocation after unmask. It removes its own
 mask links and reloads manager definitions; it never supplies an executable or
 starts a clock daemon. It refuses pre-existing names and is excluded from CTest.
-No normal NTP service is changed. Production NTP admission wiring, complete
-unit-set policy and equivalent FreeBSD rc-service fencing remain TODO work.
+No normal NTP service is changed. Ordinary production NTP registration, complete
+unit-set inventory and equivalent FreeBSD rc-service fencing remain TODO work.
+
+### Explicit Linux NTP policy composition
+
+`CreateSystemdAuthorityTimeService` now connects the native reader to the retained
+activation guard. Supply a trusted lifecycle/readiness object plus
+`SystemdTimeAuthorityPolicy`: exact owned-unit name, 1..16 reviewed distinct
+competing service names, a strong authority lifetime owner, a read-only
+additional host-authority verifier, and a 1..30000 ms budget (default 5000).
+Empty, duplicate, unsafe or literally self-conflicting sets refuse construction
+without callbacks. No distribution unit names, aliases or hidden defaults are
+inferred. The factory is explicit and unavailable on FreeBSD; ordinary module
+initialization still does not register a production Linux owner.
+
+The factory freezes the unit list and retains callback dependencies. Each
+admission invocation checks additional authority, scans every reviewed unit in
+one remaining budget, then rechecks authority. Late replies cannot grant
+admission and no further unit is queried after expiry; arbitrary callbacks and
+kernel scheduling cannot be forcibly interrupted. The outer activation guard
+performs this before start and after successful readiness. Missing masks block
+the lifecycle; mask loss during delegated activity refuses acknowledgement
+without implicit stop/retry. Observation/explicit stop remains available after
+revocation. The constructor never queries the bus, invokes admission or starts
+the supplied lifecycle.
+
+The additional verifier must independently establish process, clock, endpoint
+and cooperative lease authority. The owned-unit string prevents literal
+self-conflict; it does not prove a supplied TimeService operates that unit.
+Bootstrap/lifecycle validation must bind the exact service/process and readiness,
+review aliases and migrate normal services administratively. Never treat a
+successful mask scan as complete host authority. Native tests use real disposable
+masks but injected in-memory activity and additional admission, not a live chrony
+owner, successful host discipline or production activation. No dangd runtime or
+generic plugin contract changes are involved.
 
 ## Retained activation authority
 

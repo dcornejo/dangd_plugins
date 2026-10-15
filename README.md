@@ -210,6 +210,10 @@ only with one another. Packaging does not weaken dangd's duplicate-owner check.
   persistently masked, loaded as masked and inactive. Native start refusal and
   mask revocation were tested on a disposable unit; NTP policy wiring and
   equivalent FreeBSD service fencing remain open.
+  An explicit Linux admission factory now freezes reviewed competing units and
+  retained host authority around a caller-validated lifecycle, using one scan
+  budget. Disposable-mask/injected-activity tests cover revocation during start;
+  this is not ordinary module registration or proof of global clock ownership.
 
 - `ntp` has a pinned, schema-validated RFC 9249
   `ietf-ntp@2022-07-05` foundation, a side-effect-free configuration parser and
