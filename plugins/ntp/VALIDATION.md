@@ -795,6 +795,31 @@ lifecycle must separately prove the declared owned-unit identity. Real clock
 services, host clocks, management interfaces and Proxmox remain untouched;
 normal activation/readback and durable recovery gates stay open.
 
+## Canonical Linux service lifecycle checkpoint (2026-10-19)
+
+All 65 local groups pass. Seven unit-binding cases pass per Linux/FreeBSD: frozen
+name/operation lifetime and nonmutating construction/destruction; invalid names
+and incomplete operations; alias refusal before observation/start/stop; remap
+during observation clears stale activity; remap after mutation refuses without
+implicit undo/retry and explicit cleanup waits for restored identity; underlying
+failure diagnostics survive; invalid/native-unsupported factory refuses.
+
+Linux native tests now construct the actual lifecycle from policy. A unique
+temporary oneshot running /usr/bin/true with CAP_SYS_TIME excluded is started,
+observed active, and stopped through the bound factory. Its native alias resolves
+to the canonical Id but cannot observe or stop the active unit through an
+alias-declared policy. Revoked additional admission does not block explicit stop
+while canonical identity remains valid. Invalid/missing identity outputs refuse.
+All test unit/alias files and masks are cleaned; no normal clock unit, host clock,
+management interface or Proxmox setting changes.
+
+This closes name-to-lifecycle construction/boundary canonical checking, not a
+pinned process/executable identity, trusted definition/argv/credential policy,
+atomic remapping exclusion, real chronyd owner/readiness, production registration
+or FreeBSD service fencing. Native tests are harmless actual systemd lifecycle
+evidence, not NTP protocol synchronization/readback proof. Existing admission
+budget and native lifecycle method/job bounds remain separate.
+
 ## Infrastructure boundary
 
 

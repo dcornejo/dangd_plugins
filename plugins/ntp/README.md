@@ -90,6 +90,43 @@ masks but injected in-memory activity and additional admission, not a live chron
 owner, successful host discipline or production activation. No dangd runtime or
 generic plugin contract changes are involved.
 
+### Canonical unit-bound native lifecycle
+
+`CreateUnitBoundSystemdAuthorityTimeService(policy, error)` is the stricter
+alternative to supplying an arbitrary lifecycle. It constructs native
+observation/start/stop calls from the policy's frozen `owned_unit`, then attaches
+the existing retained admission guard. Construction remains nonmutating and
+callback-free, and unsupported platforms refuse. The existing injection factory
+is retained for trusted composition/tests; merely supplying its name still does
+not bind an arbitrary TimeService to that unit.
+
+The shared `SystemdCanonicalService` reader retrieves
+[systemd's primary unit identity (`Unit.Id`)](https://github.com/systemd/systemd/blob/main/man/org.freedesktop.systemd1.xml).
+The bound lifecycle requires identity equal to the declared name before and
+after observation or change. An alias that resolves to another primary name
+cannot observe/start/stop it through this factory. Failed observation clears
+activity output; an identity change after a mutation refuses acknowledgement but
+never retries, undoes or adopts the redirected unit automatically. Explicit stop
+after clock-admission revocation remains allowed only while canonical identity
+still matches. If identity itself changes, cleanup must fail rather than stop an
+unrelated service; operator resolution is required.
+
+Canonical checks are boundary snapshots, not atomic name-remapping protection,
+an executable/PID handle, definition/argv/credential validation or NTP readiness.
+The lifecycle acknowledges systemd job/activity state only. The admission timeout
+covers mask scans; identity queries/jobs retain existing native method/job bounds,
+not one aggregate activation deadline. Production owner registration, trusted
+chronyd validation, readiness/operational readback, full alias/competitor policy
+and equivalent FreeBSD fencing remain separate gates.
+
+The root-only Linux native test temporarily installs one uniquely named oneshot
+running `/usr/bin/true`, denies CAP_SYS_TIME, and creates its alias. It proves
+real start/activity/stop, alias refusal without stopping the canonical unit,
+cleanup after admission revocation and removal of all test-owned files/masks.
+It does not start chronyd, adjust a clock or modify normal NTP units. Portable
+injected-operation tests additionally cover remapping during observation/change,
+stale-output refusal, no implicit retry and construction/destructor lifetime.
+
 ## Retained activation authority
 
 `AuthorityTimeService` owns a lifecycle/readiness composition and a read-only

@@ -1,12 +1,15 @@
 // Copyright 2026 David Cornejo
 // SPDX-License-Identifier: Apache-2.0
 /** @file Explicit root-only D-Bus mask test on a unique absent service.
- * No daemon, clock or interface is configured. Only this test's /dev/null mask
- * links may be created/removed, using the native manager API and no shell.
+ * No clock daemon or interface is configured. Unique test masks and a temporary
+ * non-clock oneshot definition/alias are created and removed; no shell is used.
  */
 #include "plugins/common/systemd_unit.h"
 #include "plugins/ntp/src/systemd_admission.h"
+#include "plugins/ntp/src/unit_bound_time_service.h"
 #include <systemd/sd-bus.h>
+#include <fcntl.h>
+#include <cerrno>
 #include <unistd.h>
 #include <iostream>
 namespace {
@@ -35,7 +38,45 @@ class TestTimeService final : public dang::ntp::TimeService {
 struct Fixture {
   sd_bus* bus = nullptr;
   std::string unit = "dangd-clock-fence-native-test-" + std::to_string(getpid()) + ".service";
+  std::string owned = "dangd-clock-owned-test-" + std::to_string(getpid()) + ".service";
+  std::string alias = "dangd-clock-owned-alias-test-" + std::to_string(getpid()) + ".service";
   bool runtime = false, persistent = false;
+  bool definition = false, alias_link = false;
+  bool InstallOwned() {
+    const std::string directory = "/run/systemd/system/";
+    const int fd = open((directory + owned).c_str(), O_CREAT | O_EXCL | O_WRONLY | O_CLOEXEC | O_NOFOLLOW, 0644);
+    if (fd < 0) return false;
+    definition = true;
+    const std::string text = "[Unit]\nDescription=Disposable canonical identity test\n[Service]\n"
+        "Type=oneshot\nExecStart=/usr/bin/true\nRemainAfterExit=yes\n"
+        "NoNewPrivileges=yes\nCapabilityBoundingSet=~CAP_SYS_TIME\n";
+    std::size_t written = 0;
+    while (written < text.size()) {
+      const auto count = write(fd, text.data() + written, text.size() - written);
+      if (count < 0 && errno == EINTR) continue;
+      if (count <= 0) { close(fd); return false; }
+      written += static_cast<std::size_t>(count);
+    }
+    if (close(fd) != 0 || symlink(owned.c_str(), (directory + alias).c_str()) != 0) return false;
+    alias_link = true; return Reload();
+  }
+  bool CleanOwned() {
+    if (definition) {
+      std::string error;
+      if (!dang::native::ChangeSystemdUnit(owned, dang::native::UnitOperation::kStop, &error)) {
+        std::cerr << "owned test unit stop: " << error << '\n'; return false;
+      }
+    }
+    if (alias_link) {
+      if (unlink(("/run/systemd/system/" + alias).c_str()) != 0) return false;
+      alias_link = false;
+    }
+    if (definition) {
+      if (unlink(("/run/systemd/system/" + owned).c_str()) != 0) return false;
+      definition = false;
+    }
+    return Reload();
+  }
   bool Mask(bool create, bool temporary) {
     sd_bus_error error = SD_BUS_ERROR_NULL;
     const int result = create
@@ -68,6 +109,8 @@ struct Fixture {
     return Reload() && ok;
   }
   ~Fixture() {
+    if (definition || alias_link)
+      if (!CleanOwned()) std::cerr << "owned service cleanup remains required for " << owned << '\n';
     if (runtime || persistent)
       if (!Clean()) std::cerr << "test mask cleanup remains required for " << unit << '\n';
     sd_bus_flush_close_unref(bus);
@@ -115,6 +158,29 @@ int main(int argc, char**) {
   sd_bus_error_free(&refusal);
   if (!masked) return 1;
   std::cout << "PASS: persistent inactive mask admitted; native StartUnit refused as UnitMasked\n";
+  if (!test.InstallOwned()) return 1;
+  auto bound_policy = policy; bound_policy.owned_unit = test.owned;
+  auto bound = dang::ntp::CreateUnitBoundSystemdAuthorityTimeService(bound_policy, &error);
+  bool bound_active = true;
+  if (!bound || !bound->Active(&bound_active, &error) || bound_active ||
+      !bound->SetActive(true, &error) || !bound->Active(&bound_active, &error) || !bound_active) {
+    std::cerr << "unit-bound lifecycle: " << error << '\n'; return 1;
+  }
+  std::string canonical;
+  if (dang::native::SystemdCanonicalService(test.owned, nullptr, &error)) return 1;
+  canonical = "stale";
+  if (dang::native::SystemdCanonicalService("../bad.service", &canonical, &error) || !canonical.empty()) return 1;
+  if (!dang::native::SystemdCanonicalService(test.alias, &canonical, &error) || canonical != test.owned) return 1;
+  bound_policy.owned_unit = test.alias;
+  auto redirected = dang::ntp::CreateUnitBoundSystemdAuthorityTimeService(bound_policy, &error);
+  bool alias_active = true;
+  if (!redirected || redirected->Active(&alias_active, &error) || alias_active ||
+      redirected->SetActive(false, &error) || !bound->Active(&bound_active, &error) || !bound_active) return 1;
+  observed->admitted = false;
+  if (!bound->SetActive(false, &error) || !bound->Active(&bound_active, &error) || bound_active) return 1;
+  observed->admitted = true;
+  if (!test.CleanOwned()) return 1;
+  std::cout << "PASS: canonical native lifecycle starts/stops harmless oneshot; alias cannot observe or stop it\n";
   // Revoke only the test competitor's mask inside delegated activation. The
   // production post-check must refuse acknowledgement, not silently stop/retry.
   observed->during_start = [&]() {

@@ -74,6 +74,13 @@ bool SystemdUnitPolicy(std::string_view unit, UnitPolicy* policy,
                        std::string* error);
 /** Read stable active/inactive/failed state; reject transitional states. */
 bool SystemdUnitActive(std::string_view unit, bool* active, std::string* error);
+/** Read native Unit.Id through the resolved, retained unit object. Output is
+ * empty on failure. Input must be a conservative exact service name; aliases
+ * may resolve to a different canonical name, which callers must not confuse
+ * with authority over the requested name. Does not start or stop a unit.
+ * A name snapshot is not a pinned executable/process or a reload/unload fence.
+ */
+bool SystemdCanonicalService(std::string_view unit, std::string* canonical, std::string* error);
 /** Await the exact job and observed state; failure may still mutate service. */
 bool ChangeSystemdUnit(std::string_view unit, UnitOperation operation,
                        std::string* error);

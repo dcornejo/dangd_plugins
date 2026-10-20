@@ -214,6 +214,9 @@ only with one another. Packaging does not weaken dangd's duplicate-owner check.
   retained host authority around a caller-validated lifecycle, using one scan
   budget. Disposable-mask/injected-activity tests cover revocation during start;
   this is not ordinary module registration or proof of global clock ownership.
+  A native unit-bound factory now constructs lifecycle operations from that
+  declared name and brackets them with canonical identity checks. Real harmless
+  oneshot/alias tests pass; chronyd process identity and NTP readiness stay open.
 
 - `ntp` has a pinned, schema-validated RFC 9249
   `ietf-ntp@2022-07-05` foundation, a side-effect-free configuration parser and

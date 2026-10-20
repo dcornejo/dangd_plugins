@@ -16,6 +16,8 @@ namespace dang::ntp {
  * owned_unit prevents literal self-conflict; it does not bind an arbitrary
  * TimeService object to that unit. Trusted lifecycle/bootstrap policy must prove
  * exact owned-unit/process identity and readiness independently.
+ * The separate unit-bound native factory constructs the lifecycle from this
+ * name and checks canonical identity; it still does not attest executable/PID.
  */
 struct SystemdTimeAuthorityPolicy {
   std::string owned_unit;

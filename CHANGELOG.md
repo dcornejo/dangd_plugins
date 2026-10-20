@@ -9,6 +9,16 @@ All notable changes to the external dangd plugin collection are recorded here.
 
 ### Changed
 
+- Added native canonical systemd service identity reads and an explicit NTP
+  unit-bound lifecycle factory, constructing observe/start/stop operations from
+  the declared owned unit instead of accepting an arbitrary lifecycle object.
+  Identity checks bracket delegation; aliases, remapping and stale activity on
+  failure refuse, without automatic compensation. Seven cases pass per Linux/
+  FreeBSD and all 65 local groups pass. Linux native tests start/observe/stop a
+  disposable non-clock oneshot, refuse alias control and clean units/links/masks.
+  No normal clock service or host-clock changes. Executable/PID/readiness,
+  production registration and FreeBSD fencing remain open; no core ABI change.
+
 - Composed native Linux service-mask checks into explicit provider-local NTP
   admission with a frozen reviewed unit set, retained additional host authority,
   self/duplicate/unsafe-unit refusal and one scan budget. Native inspection now

@@ -102,6 +102,25 @@ bool SystemdUnitActive(std::string_view unit, bool* active,
 bool SystemdUnitStartInhibited(std::string_view unit, std::string* error) {
   return SystemdUnitStartInhibited(unit, std::chrono::seconds(5), error);
 }
+bool SystemdCanonicalService(std::string_view unit, std::string* canonical, std::string* error) {
+  if (error) error->clear();
+  if (!canonical) return Fail("missing canonical systemd service output", error);
+  canonical->clear();
+  if (!ValidSystemdFenceUnit(unit)) return Fail("invalid canonical systemd service name", error);
+  Bus bus; std::string state;
+  if (!Open(&bus, error) || !ReadState(&bus, std::string(unit), &state, error)) return false;
+  sd_bus_message_rewind(bus.reply, true);
+  const char* object = nullptr;
+  if (sd_bus_message_read(bus.reply, "o", &object) <= 0 || !object)
+    return Fail("invalid canonical service object path", error);
+  char* value = nullptr;
+  const int result = sd_bus_get_property_string(bus.bus, kService, object,
+      "org.freedesktop.systemd1.Unit", "Id", &bus.error, &value);
+  if (result < 0) return BusFailure("read canonical systemd service identity", result, bus, error);
+  const std::string identity = value ? value : ""; free(value);
+  if (!ValidSystemdFenceUnit(identity)) return Fail("invalid canonical service identity", error);
+  *canonical = identity; return true;
+}
 bool SystemdUnitStartInhibited(std::string_view unit, std::chrono::milliseconds timeout,
                               std::string* error) {
   if (error) error->clear();

@@ -120,6 +120,13 @@ set. One remaining budget is shared across the scan/native method calls. It
 introduces no command boundary or automatic takeover, and is not called by
 ordinary module registration. Native tests use real disposable masks and injected
 activity; no clock daemon is started. Process/endpoint authority remains separate.
+The explicit unit-bound Linux factory now derives native lifecycle calls from
+the owned-unit name and verifies Unit.Id around operations, without CLI lookups
+or name-based process signaling. Native tests use one unique runtime oneshot
+definition invoking /usr/bin/true through systemd (no shell), with CAP_SYS_TIME
+excluded, plus its alias. Native manager jobs stop it before exact test files
+are removed. This intentional managed-service execution is not a configuration
+command helper, and it does not attest chronyd executable/process/readiness.
 
 - `example`: no operating-system mutation and no process creation.
 - `kea`: no process creation. Configuration, status, leases, hosts,
