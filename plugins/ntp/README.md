@@ -127,6 +127,48 @@ It does not start chronyd, adjust a clock or modify normal NTP units. Portable
 injected-operation tests additionally cover remapping during observation/change,
 stale-output refusal, no implicit retry and construction/destructor lifetime.
 
+### Verified chrony execution composition
+
+`CreateNativeVerifiedChronyTimeService(execution, authority, error)` adds a
+read-only execution verifier inside the retained admission guard, over the native
+canonical-unit lifecycle. Both policies must name the same unit. Construction
+validates inputs but never queries files, the bus or admission. Specify exact
+normalized deployment root, executable and unit-definition paths; no arbitrary
+commands or model-derived overrides are accepted.
+
+`ChronyClockMode::kClockDenied` requires `-x` and no CAP_SYS_TIME in the unit's
+bounding set. Explicit `kHostDiscipline` omits `-x` and requires that capability;
+successful host admission is still mandatory and was not exercised on lab hosts.
+Both use fixed `-n -u root -f <root>/main.conf`, a notify unit, Restart=no,
+NoNewPrivileges=yes, root/empty User and Group, and no auxiliary commands,
+drop-ins, environment, filesystem or privileged-command overrides. Unknown
+modes and extra/mismatched commands refuse without echoing arguments/secrets.
+This strict root execution profile is an initial supported policy, not a claim
+that every distribution's default chrony unit or privilege-drop mode is supported.
+
+Before observation/start the verifier checks root-owned directory/executable/
+definition trust and the restricted deployment-local wrapper/managed file tree.
+Host mode forbids temporary ancestors; denied-clock mode permits explicit test
+scratch ancestors. Both use restricted wrapper grammar; that grammar alone does
+not deny clock privileges. Active observation/start then verifies the live
+MainPID's executable inode, exact argv and four UIDs via the existing pidfd/proc
+reader, rechecks unit metadata/commands and requires an unchanged positive
+MainPID. Failed observation clears activity. Post-start refusal may leave the
+service active and needs explicit compensation, never implicit retry/undo.
+Stop bypasses stale execution/file checks but keeps independent canonical-unit
+identity requirements so cleanup cannot silently redirect to another unit.
+
+This is snapshot attestation, not retained process authority or an atomic fence
+against privileged file/PID replacement. Live GIDs/supplementary groups, PID-
+namespace/cgroup membership, actual clock capability behavior, NTP readiness,
+configuration acceptance/readback and crash recovery remain separate work.
+Inspection callbacks must be bounded by deployment policy; the admission scan
+budget does not preempt arbitrary callbacks or cover all execution/job calls.
+Ordinary module registration still does not create this owner. Positive real
+chronyd execution is unverified at this checkpoint because /usr/sbin/chronyd is
+not executable on the current Linux lab host; portable injected checks and real
+native refusal paths are the evidence, not a live daemon success claim.
+
 ## Retained activation authority
 
 `AuthorityTimeService` owns a lifecycle/readiness composition and a read-only

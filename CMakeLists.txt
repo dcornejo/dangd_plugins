@@ -179,6 +179,7 @@ add_library(dangd_ntp_plugin MODULE
   plugins/ntp/src/authority_time_service.cc
   plugins/ntp/src/systemd_admission.cc
   plugins/ntp/src/unit_bound_time_service.cc
+  plugins/ntp/src/verified_chrony_service.cc
   plugins/ntp/src/process_time_service.cc
   plugins/common/process_launch.cc plugins/common/process_descriptor.cc
   plugins/common/process_release.cc
@@ -701,6 +702,20 @@ if(BUILD_TESTING)
     target_link_libraries(ntp_unit_bound_time_service_test PRIVATE PkgConfig::DANG_SYSTEMD)
   endif()
   add_test(NAME rfc9249_canonical_unit_lifecycle COMMAND ntp_unit_bound_time_service_test)
+  add_executable(ntp_verified_chrony_test tests/ntp_verified_chrony_test.cc
+    plugins/ntp/src/verified_chrony_service.cc plugins/ntp/src/unit_bound_time_service.cc
+    plugins/ntp/src/systemd_admission.cc plugins/ntp/src/authority_time_service.cc)
+  target_compile_features(ntp_verified_chrony_test PRIVATE cxx_std_20)
+  target_include_directories(ntp_verified_chrony_test PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
+  target_link_libraries(ntp_verified_chrony_test PRIVATE GTest::gtest_main)
+  target_compile_options(ntp_verified_chrony_test PRIVATE -Wall -Wextra -Wpedantic -Wconversion -Wshadow)
+  if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+    target_sources(ntp_verified_chrony_test PRIVATE plugins/common/systemd_unit.cc
+      plugins/common/trusted_path.cc plugins/ntp/src/chrony_deployment.cc
+      plugins/ntp/src/chrony_preflight.cc plugins/ntp/src/linux/chrony_process.cc)
+    target_link_libraries(ntp_verified_chrony_test PRIVATE PkgConfig::DANG_SYSTEMD)
+  endif()
+  add_test(NAME rfc9249_verified_chrony_execution COMMAND ntp_verified_chrony_test)
   add_executable(resource_lease_test tests/resource_lease_test.cc
     plugins/common/resource_lease.cc plugins/common/trusted_path.cc)
   target_compile_features(resource_lease_test PRIVATE cxx_std_20)
@@ -783,6 +798,9 @@ if(BUILD_TESTING)
     add_executable(systemd_fence_native_test tests/systemd_fence_native_test.cc
       plugins/common/systemd_unit.cc plugins/ntp/src/systemd_admission.cc
       plugins/ntp/src/unit_bound_time_service.cc
+      plugins/ntp/src/verified_chrony_service.cc plugins/common/trusted_path.cc
+      plugins/ntp/src/chrony_deployment.cc plugins/ntp/src/chrony_preflight.cc
+      plugins/ntp/src/linux/chrony_process.cc
       plugins/ntp/src/authority_time_service.cc)
     target_compile_features(systemd_fence_native_test PRIVATE cxx_std_20)
     target_include_directories(systemd_fence_native_test PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")

@@ -9,6 +9,17 @@ All notable changes to the external dangd plugin collection are recorded here.
 
 ### Changed
 
+- Added reusable verified chrony execution policy and explicit Linux factory
+  over canonical lifecycle plus retained authority. Preflight checks root-owned
+  files/restricted wrapper, notify/no-restart policy, root user/group metadata,
+  fixed argv and clock-mode capabilities. Active observation/start verifies live
+  executable/argv/four UIDs with pidfd and rechecks metadata/MainPID; stop bypasses
+  revoked execution checks but retains canonical unit safeguards. Seven cases
+  pass per Linux/FreeBSD, all 66 local groups pass and native Linux refusal tests
+  pass with cleaned disposable artifacts. No live chronyd success claimed:
+  /usr/sbin/chronyd is unavailable on this host. Process pinning/namespace/cgroup/
+  live groups/readiness and normal registration remain open; no core ABI change.
+
 - Added native canonical systemd service identity reads and an explicit NTP
   unit-bound lifecycle factory, constructing observe/start/stop operations from
   the declared owned unit instead of accepting an arbitrary lifecycle object.

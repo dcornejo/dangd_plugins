@@ -127,6 +127,13 @@ definition invoking /usr/bin/true through systemd (no shell), with CAP_SYS_TIME
 excluded, plus its alias. Native manager jobs stop it before exact test files
 are removed. This intentional managed-service execution is not a configuration
 command helper, and it does not attest chronyd executable/process/readiness.
+The explicit verified chrony factory now checks root-owned deployment files and
+structured systemd policy/argv before activation, then uses pidfd/proc metadata
+for executable/argv/UID snapshots and rechecks MainPID. No ps/pgrep or service
+command is invoked, and only native systemd lifecycle APIs may change activity.
+The native refusal test uses a real scratch wrapper and rejects the existing
+non-clock oneshot before start; no chronyd is installed or started. Process
+ownership/readiness and ordinary registration remain separately gated.
 
 - `example`: no operating-system mutation and no process creation.
 - `kea`: no process creation. Configuration, status, leases, hosts,

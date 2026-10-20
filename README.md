@@ -217,6 +217,10 @@ only with one another. Packaging does not weaken dangd's duplicate-owner check.
   A native unit-bound factory now constructs lifecycle operations from that
   declared name and brackets them with canonical identity checks. Real harmless
   oneshot/alias tests pass; chronyd process identity and NTP readiness stay open.
+  An explicit verified-chrony factory now adds trusted file/command/unit policy
+  and live executable/argv/UID snapshots with stable MainPID checks. Refusal and
+  portable lifecycle tests pass; positive real-chronyd execution and retained
+  process authority/readiness are not yet proved.
 
 - `ntp` has a pinned, schema-validated RFC 9249
   `ietf-ntp@2022-07-05` foundation, a side-effect-free configuration parser and

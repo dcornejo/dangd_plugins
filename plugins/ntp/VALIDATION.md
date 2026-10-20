@@ -820,6 +820,31 @@ or FreeBSD service fencing. Native tests are harmless actual systemd lifecycle
 evidence, not NTP protocol synchronization/readback proof. Existing admission
 budget and native lifecycle method/job bounds remain separate.
 
+## Verified chrony execution checkpoint (2026-10-19)
+
+All 66 local groups pass. Seven execution-verifier cases pass per Linux/FreeBSD:
+pure construction/refusal; explicit clock-mode capability/argv matching without
+secret disclosure; hooks/credentials/definition/command override refusal; no
+lifecycle mutation on bad preflight and cleanup after revocation; active-process
+attestation and changed MainPID refusal; stale activity/zero/unverified process
+refusal; native factory unit mismatch/unsupported-platform refusal.
+
+Linux native tests pass with real root-owned scratch wrapper/fragment files and
+actual systemd unit metadata. The new native factory rejects the non-clock
+oneshot's incompatible execution policy before starting it; a pidfd/proc check
+rejects an unrelated executable identity. Existing canonical lifecycle/alias,
+mask revocation and cleanup checks still pass. All test-owned unit/alias/mask
+artifacts are removed, with scratch cleanup handled by the fixture. Initial test
+lambda indentation warnings were corrected before final native rebuilds.
+
+No positive real-chronyd run is claimed: /usr/sbin/chronyd is not executable on
+this Linux lab host. Host-discipline metadata policy is tested purely, not by
+granting clock privileges or changing a host clock. No normal clock service,
+management interface or Proxmox setting changes. Executable/argv/four-UID/MainPID
+checks are snapshots, not retained process or namespace/cgroup/GID authority.
+Real chronyd configuration acceptance, readiness/readback, production bootstrap,
+FreeBSD service fencing and durable recovery remain open.
+
 ## Infrastructure boundary
 
 

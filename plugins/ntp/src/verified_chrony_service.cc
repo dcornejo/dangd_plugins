@@ -1,0 +1,144 @@
+// Copyright 2026 David Cornejo
+// SPDX-License-Identifier: Apache-2.0
+/** @file Snapshot execution checks without automatic takeover or recovery. */
+#include "plugins/ntp/src/verified_chrony_service.h"
+#include "plugins/ntp/src/unit_bound_time_service.h"
+#include <filesystem>
+#if defined(__linux__)
+#include "plugins/ntp/src/chrony_deployment.h"
+#include "plugins/ntp/src/chrony_preflight.h"
+#include "plugins/ntp/src/linux/chrony_process.h"
+#include "plugins/common/trusted_path.h"
+#include <unistd.h>
+#endif
+namespace dang::ntp {
+namespace {
+bool Fail(const char* text, std::string* error) { if (error) *error = text; return false; }
+bool Path(const std::string& text) {
+  const std::filesystem::path path(text);
+  return !text.empty() && text.back() != '/' && text.find_first_of("\t\n\r ") == std::string::npos &&
+      text.find('\0') == std::string::npos && path.is_absolute() && path.lexically_normal() == path;
+}
+class Verified final : public TimeService {
+ public:
+  Verified(std::unique_ptr<TimeService> service, ChronyExecutionPolicy policy, ChronyExecutionChecks checks)
+      : service_(std::move(service)), policy_(std::move(policy)), checks_(std::move(checks)) {}
+  bool Active(bool* active, std::string* error) override {
+    if (error) error->clear();
+    if (!active) return Fail("missing verified chrony activity output", error);
+    *active = false; bool observed = false;
+    if (!Preflight(error) || !service_->Active(&observed, error) || (observed && !Process(error))) return false;
+    *active = observed; return true;
+  }
+  bool SetActive(bool active, std::string* error) override {
+    if (error) error->clear();
+    if (!active) return service_->SetActive(false, error);
+    return Preflight(error) && service_->SetActive(true, error) && Process(error);
+  }
+ private:
+  bool Snapshot(ChronyExecutionSnapshot* snapshot, std::string* error) {
+    return checks_.snapshot(snapshot, error) && ValidateChronyExecutionSnapshot(policy_, *snapshot, error);
+  }
+  bool Preflight(std::string* error) {
+    ChronyExecutionSnapshot snapshot;
+    return checks_.files(error) && Snapshot(&snapshot, error);
+  }
+  bool Process(std::string* error) {
+    ChronyExecutionSnapshot before, after;
+    if (!Snapshot(&before, error)) return false;
+    if (!before.unit.main_pid) return Fail("verified chrony has no live main process", error);
+    if (!checks_.process(before.unit.main_pid, error) || !Snapshot(&after, error)) return false;
+    return before.unit.main_pid == after.unit.main_pid || Fail("chrony MainPID changed during attestation", error);
+  }
+  std::unique_ptr<TimeService> service_;
+  const ChronyExecutionPolicy policy_;
+  ChronyExecutionChecks checks_;
+};
+}
+bool ValidateChronyExecutionPolicy(const ChronyExecutionPolicy& policy, std::string* error) {
+  if (error) error->clear();
+  if (!native::ValidSystemdFenceUnit(policy.unit) || !Path(policy.root) || policy.root == "/" ||
+      !Path(policy.binary) || !Path(policy.definition) ||
+      std::filesystem::path(policy.definition).filename() != policy.unit ||
+      (policy.clock != ChronyClockMode::kClockDenied && policy.clock != ChronyClockMode::kHostDiscipline))
+    return Fail("invalid explicit chrony deployment/clock policy", error);
+  return true;
+}
+std::vector<std::string> ChronyExecutionArguments(const ChronyExecutionPolicy& policy) {
+  std::vector<std::string> arguments{policy.binary, "-n"};
+  if (policy.clock == ChronyClockMode::kClockDenied) arguments.push_back("-x");
+  arguments.insert(arguments.end(), {"-u", "root", "-f", policy.root + "/main.conf"});
+  return arguments;
+}
+bool ValidateChronyExecutionSnapshot(const ChronyExecutionPolicy& policy,
+    const ChronyExecutionSnapshot& snapshot, std::string* error) {
+  if (!ValidateChronyExecutionPolicy(policy, error)) return false;
+  const auto& unit = snapshot.unit;
+  const bool time = (unit.capability_bounding_set & (std::uint64_t{1} << 25)) != 0;
+  if (unit.fragment_path != policy.definition || unit.type != "notify" ||
+      (!unit.user.empty() && unit.user != "root") || (!unit.group.empty() && unit.group != "root") ||
+      unit.restart != "no" || !unit.no_new_privileges || unit.auxiliary_commands || unit.drop_ins ||
+      unit.environment || unit.filesystem_override || unit.privileged_start_flags ||
+      time != (policy.clock == ChronyClockMode::kHostDiscipline))
+    return Fail("chrony unit does not match explicit execution/clock policy", error);
+  if (snapshot.commands.size() != 1 || snapshot.commands[0].ignore_failure ||
+      snapshot.commands[0].executable != policy.binary ||
+      snapshot.commands[0].arguments != ChronyExecutionArguments(policy))
+    return Fail("chrony command does not match fixed executable/arguments", error);
+  return true;
+}
+std::unique_ptr<TimeService> CreateVerifiedChronyTimeService(std::unique_ptr<TimeService> service,
+    ChronyExecutionPolicy policy, ChronyExecutionChecks checks, std::string* error) {
+  if (!ValidateChronyExecutionPolicy(policy, error)) return nullptr;
+  if (!service || !checks.files || !checks.snapshot || !checks.process) {
+    Fail("verified chrony requires lifecycle and complete inspection authority", error); return nullptr;
+  }
+  return std::make_unique<Verified>(std::move(service), std::move(policy), std::move(checks));
+}
+std::unique_ptr<TimeService> CreateNativeVerifiedChronyTimeService(ChronyExecutionPolicy policy,
+    SystemdTimeAuthorityPolicy authority, std::string* error) {
+  if (!ValidateChronyExecutionPolicy(policy, error) || !ValidateSystemdTimeAuthorityPolicy(authority, error))
+    return nullptr;
+  if (policy.unit != authority.owned_unit) {
+    Fail("chrony execution and authority units disagree", error); return nullptr;
+  }
+#if defined(__linux__)
+  auto lifecycle = CreateUnitBoundTimeService(policy.unit, {
+      .canonical = native::SystemdCanonicalService, .observe = native::SystemdUnitActive,
+      .change = [](std::string_view unit, bool active, std::string* diagnostic) {
+        return native::ChangeSystemdUnit(unit, active ? native::UnitOperation::kStart : native::UnitOperation::kStop, diagnostic);
+      }}, error);
+  ChronyExecutionChecks checks{
+    .files = [policy](std::string* diagnostic) {
+      const bool temporary = policy.clock == ChronyClockMode::kClockDenied;
+      const int directory = native::OpenTrustedDirectory(policy.root, 0, temporary, diagnostic);
+      if (directory < 0) return false;
+      close(directory);
+      const int executable = native::OpenTrustedExecutable(policy.binary, 0, temporary, diagnostic);
+      if (executable < 0) return false;
+      close(executable);
+      std::string wrapper;
+      // Use the restricted, deployment-local wrapper grammar in both clock
+      // modes. This does not deny clock privileges; -x and unit policy do that.
+      return ValidateChronyTree(policy.root, 0, &wrapper, diagnostic) &&
+          ValidateChronyWrapper(wrapper, policy.root + "/managed.conf", true, diagnostic) &&
+          ValidateChronyDefinition(policy.definition, 0, diagnostic);
+    },
+    .snapshot = [policy](ChronyExecutionSnapshot* snapshot, std::string* diagnostic) {
+      std::string canonical;
+      if (!native::SystemdCanonicalService(policy.unit, &canonical, diagnostic)) return false;
+      if (canonical != policy.unit) return Fail("chrony deployment unit is not canonical", diagnostic);
+      return native::SystemdUnitPolicy(policy.unit, &snapshot->unit, diagnostic) &&
+             native::SystemdExecStart(policy.unit, &snapshot->commands, diagnostic);
+    },
+    .process = [policy](std::uint32_t pid, std::string* diagnostic) {
+      return ValidateChronyProcess(pid, policy.binary, ChronyExecutionArguments(policy), 0, diagnostic);
+    }};
+  auto verified = CreateVerifiedChronyTimeService(std::move(lifecycle), std::move(policy), std::move(checks), error);
+  if (!verified) return nullptr;
+  return CreateSystemdAuthorityTimeService(std::move(verified), std::move(authority), error);
+#else
+  Fail("native verified chrony lifecycle requires Linux", error); return nullptr;
+#endif
+}
+}

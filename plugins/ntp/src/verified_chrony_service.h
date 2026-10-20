@@ -1,0 +1,62 @@
+// Copyright 2026 David Cornejo
+// SPDX-License-Identifier: Apache-2.0
+/** @file Explicit chronyd execution preflight and process-snapshot composition. */
+#pragma once
+#include "plugins/ntp/src/systemd_admission.h"
+#include "plugins/common/systemd_unit.h"
+namespace dang::ntp {
+/** Clock denial is test policy, never an implicit grant of host discipline. */
+enum class ChronyClockMode { kClockDenied, kHostDiscipline };
+/** Trusted root-owned deployment, not model XML or environment overrides.
+ * Strict argv always uses -n -u root -f <root>/main.conf, plus -x only in denied
+ * mode. Host mode requires CAP_SYS_TIME in the unit bounding set; denied mode
+ * requires its absence. Neither condition proves complete privilege isolation.
+ */
+struct ChronyExecutionPolicy {
+  std::string unit, root, binary, definition;
+  ChronyClockMode clock = ChronyClockMode::kClockDenied;
+};
+struct ChronyExecutionSnapshot {
+  native::UnitPolicy unit;
+  std::vector<native::UnitCommand> commands;
+};
+/** Pure checks for exact unit, normalized dedicated paths and known clock mode. */
+bool ValidateChronyExecutionPolicy(const ChronyExecutionPolicy&, std::string* error);
+/** Exact fixed argv for a validated policy. Does not execute or validate files. */
+std::vector<std::string> ChronyExecutionArguments(const ChronyExecutionPolicy&);
+/** Pure metadata refusal of wrappers/hooks/overrides, wrong privileges, unit
+ * definition, command or credentials policy. No arguments/secrets in errors.
+ */
+bool ValidateChronyExecutionSnapshot(const ChronyExecutionPolicy&,
+    const ChronyExecutionSnapshot&, std::string* error);
+/** Trusted inspection injection for portable tests/composition. Files/snapshot/
+ * process callbacks must be read-only, bounded by provider policy, and must not
+ * reenter a deployment controller. Retain captured dependencies independently.
+ */
+struct ChronyExecutionChecks {
+  std::function<bool(std::string*)> files;
+  std::function<bool(ChronyExecutionSnapshot*, std::string*)> snapshot;
+  std::function<bool(std::uint32_t, std::string*)> process;
+};
+/** Preflight before observation/start, attest active process, then recheck unit
+ * metadata/MainPID. Stop bypasses file/execution preflight for compensation,
+ * relying on the supplied lifecycle's independent exact-unit safeguards.
+ * Output activity is false on failure; no automatic cleanup/retry/destructor I/O.
+ * Post-start failure may leave activity changed and needs explicit compensation.
+ */
+std::unique_ptr<TimeService> CreateVerifiedChronyTimeService(std::unique_ptr<TimeService>,
+    ChronyExecutionPolicy, ChronyExecutionChecks, std::string* error);
+/** Explicit Linux factory over canonical unit-bound lifecycle and outer retained
+ * systemd admission. Construction is validation-only. Native checks verify
+ * root-owned files, restricted wrapper, unit command/policy and live executable
+ * inode/exact argv/four UIDs with pidfd. Observe/activate revalidate metadata;
+ * no ordinary owner registration, implicit adoption or host-clock test occurs.
+ * Process/definition checks are snapshots, not retained process authority or
+ * atomic protection against privileged edits/PID replacement. Group metadata
+ * is checked; live GIDs/supplementary groups, PID-namespace/cgroup membership,
+ * NTP readiness and state readback
+ * are not attested. Callers retain recovery and explicit shutdown obligations.
+ */
+std::unique_ptr<TimeService> CreateNativeVerifiedChronyTimeService(ChronyExecutionPolicy,
+    SystemdTimeAuthorityPolicy, std::string* error);
+}

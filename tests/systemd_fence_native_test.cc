@@ -7,11 +7,15 @@
 #include "plugins/common/systemd_unit.h"
 #include "plugins/ntp/src/systemd_admission.h"
 #include "plugins/ntp/src/unit_bound_time_service.h"
+#include "plugins/ntp/src/verified_chrony_service.h"
+#include "plugins/ntp/src/linux/chrony_process.h"
 #include <systemd/sd-bus.h>
 #include <fcntl.h>
 #include <cerrno>
 #include <unistd.h>
 #include <iostream>
+#include <filesystem>
+#include <fstream>
 namespace {
 constexpr const char* service = "org.freedesktop.systemd1";
 constexpr const char* path = "/org/freedesktop/systemd1";
@@ -42,6 +46,18 @@ struct Fixture {
   std::string alias = "dangd-clock-owned-alias-test-" + std::to_string(getpid()) + ".service";
   bool runtime = false, persistent = false;
   bool definition = false, alias_link = false;
+  std::string chrony_root;
+  bool PrepareChronyFiles() {
+    char pattern[] = "/tmp/dang-chrony-execution-test-XXXXXX";
+    const auto* directory = mkdtemp(pattern);
+    if (!directory) return false;
+    chrony_root = directory;
+    std::ofstream wrapper(chrony_root + "/main.conf");
+    wrapper << "include " << chrony_root << "/managed.conf\ncmdport 0\n";
+    wrapper.close();
+    std::ofstream fragment(chrony_root + "/managed.conf"); fragment.close();
+    return static_cast<bool>(wrapper) && static_cast<bool>(fragment);
+  }
   bool InstallOwned() {
     const std::string directory = "/run/systemd/system/";
     const int fd = open((directory + owned).c_str(), O_CREAT | O_EXCL | O_WRONLY | O_CLOEXEC | O_NOFOLLOW, 0644);
@@ -113,6 +129,10 @@ struct Fixture {
       if (!CleanOwned()) std::cerr << "owned service cleanup remains required for " << owned << '\n';
     if (runtime || persistent)
       if (!Clean()) std::cerr << "test mask cleanup remains required for " << unit << '\n';
+    if (!chrony_root.empty()) {
+      std::error_code error; std::filesystem::remove_all(chrony_root, error);
+      if (error) std::cerr << "chrony scratch cleanup remains required for " << chrony_root << '\n';
+    }
     sd_bus_flush_close_unref(bus);
   }
 };
@@ -162,8 +182,18 @@ int main(int argc, char**) {
   auto bound_policy = policy; bound_policy.owned_unit = test.owned;
   auto bound = dang::ntp::CreateUnitBoundSystemdAuthorityTimeService(bound_policy, &error);
   bool bound_active = true;
-  if (!bound || !bound->Active(&bound_active, &error) || bound_active ||
-      !bound->SetActive(true, &error) || !bound->Active(&bound_active, &error) || !bound_active) {
+  if (!bound || !bound->Active(&bound_active, &error) || bound_active) return 1;
+  if (!test.PrepareChronyFiles()) return 1;
+  dang::ntp::ChronyExecutionPolicy execution{.unit=test.owned, .root=test.chrony_root,
+      .binary="/usr/bin/true", .definition="/run/systemd/system/" + test.owned};
+  auto verified = dang::ntp::CreateNativeVerifiedChronyTimeService(execution, bound_policy, &error);
+  if (!verified || verified->SetActive(true, &error) ||
+      error.find("execution/clock policy") == std::string::npos ||
+      !bound->Active(&bound_active, &error) || bound_active) return 1;
+  if (dang::ntp::ValidateChronyProcess(static_cast<std::uint32_t>(getpid()),
+      "/usr/bin/true", {"wrong-argv"}, 0, &error)) return 1;
+  std::cout << "PASS: verified chrony refuses non-chrony unit policy before start and unrelated process identity\n";
+  if (!bound->SetActive(true, &error) || !bound->Active(&bound_active, &error) || !bound_active) {
     std::cerr << "unit-bound lifecycle: " << error << '\n'; return 1;
   }
   std::string canonical;
