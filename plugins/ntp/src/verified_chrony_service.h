@@ -7,6 +7,10 @@
 namespace dang::ntp {
 /** Clock denial is test policy, never an implicit grant of host discipline. */
 enum class ChronyClockMode { kClockDenied, kHostDiscipline };
+/** Notify requires daemon notification support; exec only confirms execve.
+ * Neither mode substitutes for protocol readiness/configuration readback.
+ */
+enum class ChronyUnitType { kNotify, kExec };
 /** Trusted root-owned deployment, not model XML or environment overrides.
  * Strict argv always uses -n -u root -f <root>/main.conf, plus -x only in denied
  * mode. Host mode requires CAP_SYS_TIME in the unit bounding set; denied mode
@@ -15,12 +19,13 @@ enum class ChronyClockMode { kClockDenied, kHostDiscipline };
 struct ChronyExecutionPolicy {
   std::string unit, root, binary, definition;
   ChronyClockMode clock = ChronyClockMode::kClockDenied;
+  ChronyUnitType type = ChronyUnitType::kNotify;
 };
 struct ChronyExecutionSnapshot {
   native::UnitPolicy unit;
   std::vector<native::UnitCommand> commands;
 };
-/** Pure checks for exact unit, normalized dedicated paths and known clock mode. */
+/** Pure checks for exact unit, normalized paths and known clock/unit modes. */
 bool ValidateChronyExecutionPolicy(const ChronyExecutionPolicy&, std::string* error);
 /** Exact fixed argv for a validated policy. Does not execute or validate files. */
 std::vector<std::string> ChronyExecutionArguments(const ChronyExecutionPolicy&);

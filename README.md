@@ -219,8 +219,10 @@ only with one another. Packaging does not weaken dangd's duplicate-owner check.
   oneshot/alias tests pass; chronyd process identity and NTP readiness stay open.
   An explicit verified-chrony factory now adds trusted file/command/unit policy
   and live executable/argv/UID snapshots with stable MainPID checks. Refusal and
-  portable lifecycle tests pass; positive real-chronyd execution and retained
-  process authority/readiness are not yet proved.
+  portable lifecycle tests pass. Explicit Type=exec also supports builds without
+  systemd notification; a private real chronyd starts, passes identity checks and
+  stops with clock control denied. Retained process authority, NTP readiness and
+  ordinary production registration remain open.
 
 - `ntp` has a pinned, schema-validated RFC 9249
   `ietf-ntp@2022-07-05` foundation, a side-effect-free configuration parser and

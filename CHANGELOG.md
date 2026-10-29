@@ -9,6 +9,15 @@ All notable changes to the external dangd plugin collection are recorded here.
 
 ### Changed
 
+- Added explicit verified-chrony Type=exec policy for foreground builds without
+  systemd notification support; notify remains the default and mismatches fail
+  closed. Eight verifier cases pass on Linux/FreeBSD. Native Linux tests now
+  start/attest/stop a privately extracted Debian chronyd 4.6.1 with -x and
+  CAP_SYS_TIME excluded, refuse a tampered wrapper, and retain explicit cleanup.
+  No normal service installation, upstream source, NTP listener or host clock
+  changes. Fixture inputs are retained if stop/cleanup is uncertain. This proves
+  execution, not NTP readiness, semantic readback or production registration.
+
 - Added reusable verified chrony execution policy and explicit Linux factory
   over canonical lifecycle plus retained authority. Preflight checks root-owned
   files/restricted wrapper, notify/no-restart policy, root user/group metadata,

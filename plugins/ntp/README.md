@@ -139,12 +139,17 @@ commands or model-derived overrides are accepted.
 `ChronyClockMode::kClockDenied` requires `-x` and no CAP_SYS_TIME in the unit's
 bounding set. Explicit `kHostDiscipline` omits `-x` and requires that capability;
 successful host admission is still mandatory and was not exercised on lab hosts.
-Both use fixed `-n -u root -f <root>/main.conf`, a notify unit, Restart=no,
+Both use fixed `-n -u root -f <root>/main.conf`, Restart=no,
 NoNewPrivileges=yes, root/empty User and Group, and no auxiliary commands,
 drop-ins, environment, filesystem or privileged-command overrides. Unknown
 modes and extra/mismatched commands refuse without echoing arguments/secrets.
 This strict root execution profile is an initial supported policy, not a claim
 that every distribution's default chrony unit or privilege-drop mode is supported.
+`ChronyUnitType::kNotify` remains the default and requires Type=notify. Explicit
+`kExec` requires Type=exec for foreground builds without systemd notification
+support (including the tested Debian 4.6.1 package). There is no automatic
+fallback to exec/simple/forking. Exec completion only confirms successful
+execution; neither selection is an NTP readiness or semantic readback probe.
 
 Before observation/start the verifier checks root-owned directory/executable/
 definition trust and the restricted deployment-local wrapper/managed file tree.
@@ -164,10 +169,22 @@ namespace/cgroup membership, actual clock capability behavior, NTP readiness,
 configuration acceptance/readback and crash recovery remain separate work.
 Inspection callbacks must be bounded by deployment policy; the admission scan
 budget does not preempt arbitrary callbacks or cover all execution/job calls.
-Ordinary module registration still does not create this owner. Positive real
-chronyd execution is unverified at this checkpoint because /usr/sbin/chronyd is
-not executable on the current Linux lab host; portable injected checks and real
-native refusal paths are the evidence, not a live daemon success claim.
+Ordinary module registration still does not create this owner. Native Linux
+validation now starts, attests and stops a private real chronyd with Type=exec,
+-x and CAP_SYS_TIME excluded. It also refuses observation after wrapper tampering
+while permitting exact explicit stop. This is execution evidence, not protocol
+readiness or proof of successful host discipline. Eight portable cases pass per
+Linux/FreeBSD; the native factory still refuses on FreeBSD.
+
+The root-only, opt-in `systemd_fence_native_test --chronyd /trusted/path/chronyd`
+uses a root-owned private executable, unique runtime unit/masks/configuration,
+port 0 (no NTP listener), cmdport 0 and a private Unix control socket. Extract a
+package without installing/running its service scripts, then place its binary
+on a trusted executable filesystem; /run may be mounted noexec. Do not run the
+older normal-service migration fixture to reproduce this isolated test. The
+fixture removes only its own artifacts and retains configuration on uncertain
+stop/cleanup for explicit recovery. Its additional authority callback is a test
+stub, not a production inventory of competing host clock agents.
 
 ## Retained activation authority
 

@@ -845,6 +845,40 @@ checks are snapshots, not retained process or namespace/cgroup/GID authority.
 Real chronyd configuration acceptance, readiness/readback, production bootstrap,
 FreeBSD service fencing and durable recovery remain open.
 
+## Private real-chronyd execution checkpoint (2026-10-29)
+
+Eight verified-execution cases pass on Linux and FreeBSD, including explicit
+notify/exec matching, unknown mode refusal and exec lifecycle/process checks.
+All 66 local CTest groups pass. Native Linux default and optional real-daemon
+fixture runs pass after rebuilding the changed sources.
+
+Debian 13's chrony 4.6.1-3+deb13u2 package was downloaded and extracted without
+installation or maintainer scripts. A root-owned private binary under a unique
+/usr/local/libexec directory was used with native D-Bus lifecycle calls. Initial
+/run staging could not execute because that mount is noexec; no mount policy was
+changed. Type=notify then timed out because this build did not notify; explicit
+Type=exec is now supported, with no automatic policy downgrade. Both failed
+attempts were cleaned before retrying.
+
+The successful run starts foreground chronyd with -x, -u root and the private
+wrapper, with NoNewPrivileges and CAP_SYS_TIME excluded by systemd. The journal
+reports clock control disabled. Native executable inode/argv/four-UID/MainPID
+checks and active observation pass. Invalid wrapper content refuses observation
+and clears stale activity; exact explicit stop still succeeds and independent
+canonical observation confirms inactivity. Port 0 disables NTP listening,
+cmdport 0 disables UDP control, and the Unix control socket is scratch-local;
+there are no upstream sources. Unit/alias/masks/configuration are removed after
+each run. Uncertain stop/cleanup instead retains scratch for explicit recovery.
+Both staged root-owned binary directories were also removed after validation;
+the extracted package remains in the existing user-owned build scratch for retest.
+
+No normal chrony package/service, management interface, host clock or Proxmox
+configuration changed. The additional host-authority callback is a fixture stub,
+not evidence of global exclusion. No protocol exchange, endpoint ownership,
+synchronization, semantic configuration readback or host discipline is proved.
+Retained process/cgroup/namespace/live-group authority, production bootstrap,
+FreeBSD service fencing and durable recovery remain open.
+
 ## Infrastructure boundary
 
 

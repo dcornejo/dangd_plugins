@@ -11,7 +11,8 @@ ChronyExecutionPolicy Policy() {
 }
 ChronyExecutionSnapshot Snapshot(const ChronyExecutionPolicy& policy) {
   ChronyExecutionSnapshot snapshot;
-  snapshot.unit.fragment_path = policy.definition; snapshot.unit.type = "notify";
+  snapshot.unit.fragment_path = policy.definition;
+  snapshot.unit.type = policy.type == ChronyUnitType::kNotify ? "notify" : "exec";
   snapshot.unit.restart = "no"; snapshot.unit.no_new_privileges = true; snapshot.unit.main_pid = 42;
   if (policy.clock == ChronyClockMode::kHostDiscipline) snapshot.unit.capability_bounding_set = std::uint64_t{1} << 25;
   snapshot.commands = {{policy.binary, ChronyExecutionArguments(policy), false}}; return snapshot;
@@ -54,13 +55,14 @@ TEST(VerifiedChrony, ConstructionIsPureAndInvalidPolicyRefusesBeforeChecks) {
   auto state = std::make_shared<State>(); std::string error;
   auto service = CreateVerifiedChronyTimeService(std::make_unique<Service>(state), Policy(), Checks(state), &error);
   ASSERT_NE(service, nullptr); EXPECT_EQ(state->snapshots, 0U); EXPECT_EQ(state->file_checks, 0U);
-  for (unsigned i = 0; i < 5; ++i) {
+  for (unsigned i = 0; i < 6; ++i) {
     auto policy = Policy();
     if (i == 0) policy.unit = "*.service";
     if (i == 1) policy.root = "/";
     if (i == 2) policy.binary += std::string("\0other", 6);
     if (i == 3) policy.definition = "/etc/systemd/system/different.service";
     if (i == 4) policy.clock = static_cast<ChronyClockMode>(99);
+    if (i == 5) policy.type = static_cast<ChronyUnitType>(99);
     EXPECT_FALSE(ValidateChronyExecutionPolicy(policy, &error));
   }
   auto checks = Checks(state); checks.process = {};
@@ -99,6 +101,23 @@ TEST(VerifiedChrony, HooksCredentialsDefinitionsAndCommandOverridesFailClosed) {
     }
     EXPECT_FALSE(ValidateChronyExecutionSnapshot(policy, snapshot, &error)) << variation;
   }
+}
+TEST(VerifiedChrony, ExecModeIsExplicitAndCannotSilentlyReplaceNotify) {
+  auto policy = Policy(); auto snapshot = Snapshot(policy); std::string error;
+  snapshot.unit.type = "exec";
+  EXPECT_FALSE(ValidateChronyExecutionSnapshot(policy, snapshot, &error));
+  policy.type = ChronyUnitType::kExec;
+  EXPECT_TRUE(ValidateChronyExecutionSnapshot(policy, snapshot, &error));
+  for (const auto* type : {"notify", "simple", "forking", "oneshot"}) {
+    snapshot.unit.type = type;
+    EXPECT_FALSE(ValidateChronyExecutionSnapshot(policy, snapshot, &error));
+  }
+  auto state = std::make_shared<State>(); state->snapshot = Snapshot(policy);
+  auto service = CreateVerifiedChronyTimeService(std::make_unique<Service>(state), policy, Checks(state), &error);
+  ASSERT_NE(service, nullptr);
+  EXPECT_TRUE(service->SetActive(true, &error));
+  EXPECT_EQ(state->processes, 1U);
+  EXPECT_TRUE(service->SetActive(false, &error));
 }
 TEST(VerifiedChrony, BadPreflightNeverChangesLifecycleAndStopBypassesRevokedChecks) {
   auto state = std::make_shared<State>(); state->files = false; std::string error;

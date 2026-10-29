@@ -1,8 +1,10 @@
 // Copyright 2026 David Cornejo
 // SPDX-License-Identifier: Apache-2.0
 /** @file Explicit root-only D-Bus mask test on a unique absent service.
- * No clock daemon or interface is configured. Unique test masks and a temporary
- * non-clock oneshot definition/alias are created and removed; no shell is used.
+ * By default no clock daemon or interface is configured. Optional --chronyd
+ * /absolute/trusted/binary exercises a private clock-denied daemon: no package
+ * installation, upstream sources, NTP listener, or normal clock service changes.
+ * Unique masks and temporary definitions are removed; no shell is used.
  */
 #include "plugins/common/systemd_unit.h"
 #include "plugins/ntp/src/systemd_admission.h"
@@ -58,14 +60,18 @@ struct Fixture {
     std::ofstream fragment(chrony_root + "/managed.conf"); fragment.close();
     return static_cast<bool>(wrapper) && static_cast<bool>(fragment);
   }
-  bool InstallOwned() {
+  bool InstallOwned(const std::string& live_binary = {}) {
     const std::string directory = "/run/systemd/system/";
     const int fd = open((directory + owned).c_str(), O_CREAT | O_EXCL | O_WRONLY | O_CLOEXEC | O_NOFOLLOW, 0644);
     if (fd < 0) return false;
     definition = true;
-    const std::string text = "[Unit]\nDescription=Disposable canonical identity test\n[Service]\n"
+    const std::string text = live_binary.empty() ? "[Unit]\nDescription=Disposable canonical identity test\n[Service]\n"
         "Type=oneshot\nExecStart=/usr/bin/true\nRemainAfterExit=yes\n"
-        "NoNewPrivileges=yes\nCapabilityBoundingSet=~CAP_SYS_TIME\n";
+        "NoNewPrivileges=yes\nCapabilityBoundingSet=~CAP_SYS_TIME\n" :
+        "[Unit]\nDescription=Disposable clock-denied chrony test\n[Service]\nType=exec\n"
+        "ExecStart=" + live_binary + " -n -x -u root -f " + chrony_root + "/main.conf\n"
+        "NoNewPrivileges=yes\nCapabilityBoundingSet=~CAP_SYS_TIME\n"
+        "TimeoutStartSec=10\nTimeoutStopSec=10\n";
     std::size_t written = 0;
     while (written < text.size()) {
       const auto count = write(fd, text.data() + written, text.size() - written);
@@ -125,20 +131,35 @@ struct Fixture {
     return Reload() && ok;
   }
   ~Fixture() {
+    bool stopped = true;
     if (definition || alias_link)
-      if (!CleanOwned()) std::cerr << "owned service cleanup remains required for " << owned << '\n';
+      if (!CleanOwned()) {
+        stopped = false;
+        std::cerr << "owned service cleanup remains required for " << owned << '\n';
+      }
     if (runtime || persistent)
       if (!Clean()) std::cerr << "test mask cleanup remains required for " << unit << '\n';
-    if (!chrony_root.empty()) {
+    // Never delete a possibly live daemon's inputs on uncertain stop/cleanup.
+    if (!chrony_root.empty() && stopped) {
       std::error_code error; std::filesystem::remove_all(chrony_root, error);
       if (error) std::cerr << "chrony scratch cleanup remains required for " << chrony_root << '\n';
     }
+    if (!chrony_root.empty() && !stopped)
+      std::cerr << "retained chrony scratch for explicit recovery: " << chrony_root << '\n';
     sd_bus_flush_close_unref(bus);
   }
 };
 }
-int main(int argc, char**) {
-  if (argc != 1 || geteuid() != 0) return 2;
+int main(int argc, char** argv) {
+  // Restrict the optional executable to unquoted, specifier-free unit syntax.
+  // File ownership, ancestor trust and live identity are checked by the factory.
+  std::string live_binary;
+  if (argc == 3 && std::string(argv[1]) == "--chronyd") {
+    live_binary = argv[2];
+    if (live_binary.empty() || live_binary.front() != '/' || live_binary.find_first_not_of(
+        "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789/_.-") != std::string::npos) return 2;
+  } else if (argc != 1) return 2;
+  if (geteuid() != 0) return 2;
   Fixture test;
   if (sd_bus_open_system(&test.bus) < 0 ||
       sd_bus_set_method_call_timeout(test.bus, 5000000) < 0 || !test.Absent()) {
@@ -211,6 +232,35 @@ int main(int argc, char**) {
   observed->admitted = true;
   if (!test.CleanOwned()) return 1;
   std::cout << "PASS: canonical native lifecycle starts/stops harmless oneshot; alias cannot observe or stop it\n";
+  if (!live_binary.empty()) {
+    // All daemon-owned paths are unique to this invocation; port 0 disables NTP
+    // service, cmdport 0 disables UDP control, and the Unix socket stays private.
+    std::ofstream wrapper(test.chrony_root + "/main.conf");
+    wrapper << "include " << test.chrony_root << "/managed.conf\ncmdport 0\npidfile "
+            << test.chrony_root << "/chronyd.pid\nbindcmdaddress " << test.chrony_root << "/chronyd.sock\n";
+    wrapper.close();
+    std::ofstream fragment(test.chrony_root + "/managed.conf");
+    fragment << "port 0\nlocal stratum 8\n"; fragment.close();
+    execution.binary = live_binary;
+    execution.type = dang::ntp::ChronyUnitType::kExec;
+    if (!wrapper || !fragment || !dang::ntp::ValidateChronyExecutionPolicy(execution, &error) ||
+        !test.InstallOwned(live_binary)) return 1;
+    bound_policy.owned_unit = test.owned;
+    auto live = dang::ntp::CreateNativeVerifiedChronyTimeService(execution, bound_policy, &error);
+    bool live_active = true;
+    if (!live || !live->Active(&live_active, &error) || live_active ||
+        !live->SetActive(true, &error) || !live->Active(&live_active, &error) || !live_active) {
+      std::cerr << "clock-denied chrony lifecycle: " << error << '\n'; return 1;
+    }
+    // Execution tampering must not prevent explicit stop: Active refuses the
+    // invalid wrapper, while stop uses the still-canonical owned unit directly.
+    std::ofstream invalid(test.chrony_root + "/main.conf", std::ios::app);
+    invalid << "invalid-fixture-directive\n"; invalid.close();
+    if (!invalid || live->Active(&live_active, &error) || live_active ||
+        !live->SetActive(false, &error) || !bound->Active(&live_active, &error) ||
+        live_active || !test.CleanOwned()) return 1;
+    std::cout << "PASS: private real chronyd starts with -x and no CAP_SYS_TIME; live identity verified; invalid wrapper refuses observation but permits explicit stop\n";
+  }
   // Revoke only the test competitor's mask inside delegated activation. The
   // production post-check must refuse acknowledgement, not silently stop/retry.
   observed->during_start = [&]() {

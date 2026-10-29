@@ -60,7 +60,8 @@ bool ValidateChronyExecutionPolicy(const ChronyExecutionPolicy& policy, std::str
   if (!native::ValidSystemdFenceUnit(policy.unit) || !Path(policy.root) || policy.root == "/" ||
       !Path(policy.binary) || !Path(policy.definition) ||
       std::filesystem::path(policy.definition).filename() != policy.unit ||
-      (policy.clock != ChronyClockMode::kClockDenied && policy.clock != ChronyClockMode::kHostDiscipline))
+      (policy.clock != ChronyClockMode::kClockDenied && policy.clock != ChronyClockMode::kHostDiscipline) ||
+      (policy.type != ChronyUnitType::kNotify && policy.type != ChronyUnitType::kExec))
     return Fail("invalid explicit chrony deployment/clock policy", error);
   return true;
 }
@@ -75,7 +76,8 @@ bool ValidateChronyExecutionSnapshot(const ChronyExecutionPolicy& policy,
   if (!ValidateChronyExecutionPolicy(policy, error)) return false;
   const auto& unit = snapshot.unit;
   const bool time = (unit.capability_bounding_set & (std::uint64_t{1} << 25)) != 0;
-  if (unit.fragment_path != policy.definition || unit.type != "notify" ||
+  const char* type = policy.type == ChronyUnitType::kNotify ? "notify" : "exec";
+  if (unit.fragment_path != policy.definition || unit.type != type ||
       (!unit.user.empty() && unit.user != "root") || (!unit.group.empty() && unit.group != "root") ||
       unit.restart != "no" || !unit.no_new_privileges || unit.auxiliary_commands || unit.drop_ins ||
       unit.environment || unit.filesystem_override || unit.privileged_start_flags ||

@@ -132,8 +132,13 @@ structured systemd policy/argv before activation, then uses pidfd/proc metadata
 for executable/argv/UID snapshots and rechecks MainPID. No ps/pgrep or service
 command is invoked, and only native systemd lifecycle APIs may change activity.
 The native refusal test uses a real scratch wrapper and rejects the existing
-non-clock oneshot before start; no chronyd is installed or started. Process
-ownership/readiness and ordinary registration remain separately gated.
+non-clock oneshot before start. An optional root-only real-daemon fixture now
+starts/attests/stops a private extracted chronyd using Type=exec (explicitly
+selected, not an automatic notify fallback), -x and no CAP_SYS_TIME. No package
+service scripts or normal clock units run; only native manager operations change
+activity. The test has no NTP listener/upstream source and uses private control
+paths. Execution snapshots are not retained process ownership/readiness, and
+ordinary registration remains separately gated.
 
 - `example`: no operating-system mutation and no process creation.
 - `kea`: no process creation. Configuration, status, leases, hosts,
