@@ -801,10 +801,11 @@ if(BUILD_TESTING)
       plugins/ntp/src/verified_chrony_service.cc plugins/common/trusted_path.cc
       plugins/ntp/src/chrony_deployment.cc plugins/ntp/src/chrony_preflight.cc
       plugins/ntp/src/linux/chrony_process.cc
-      plugins/ntp/src/authority_time_service.cc)
+      plugins/ntp/src/authority_time_service.cc
+      plugins/ntp/src/ready_time_service.cc plugins/ntp/src/ntp_readiness.cc)
     target_compile_features(systemd_fence_native_test PRIVATE cxx_std_20)
     target_include_directories(systemd_fence_native_test PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
-    target_link_libraries(systemd_fence_native_test PRIVATE PkgConfig::DANG_SYSTEMD)
+    target_link_libraries(systemd_fence_native_test PRIVATE PkgConfig::DANG_SYSTEMD Threads::Threads)
     target_compile_options(systemd_fence_native_test PRIVATE -Wall -Wextra -Wpedantic -Wconversion -Wshadow)
     # Root-only explicit test; masks only its unique disposable service, never CTest.
     add_executable(ntp_systemd_native_test tests/ntp_systemd_native_test.cc

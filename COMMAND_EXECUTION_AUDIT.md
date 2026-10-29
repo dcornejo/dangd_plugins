@@ -139,6 +139,11 @@ service scripts or normal clock units run; only native manager operations change
 activity. The test has no NTP listener/upstream source and uses private control
 paths. Execution snapshots are not retained process ownership/readiness, and
 ordinary registration remains separately gated.
+The opt-in --chronyd-readiness fixture additionally uses systemd PrivateNetwork,
+read-only proc namespace descriptors, setns in a joined worker and native UDP
+queries; it never invokes ip/nsenter/chronyc or a shell. Only disposable loopback
+is used. This helper is test-only, not production endpoint ownership/readiness
+authority or automatic host network configuration.
 
 - `example`: no operating-system mutation and no process creation.
 - `kea`: no process creation. Configuration, status, leases, hosts,

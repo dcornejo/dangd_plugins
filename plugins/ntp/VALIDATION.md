@@ -879,6 +879,41 @@ synchronization, semantic configuration readback or host discipline is proved.
 Retained process/cgroup/namespace/live-group authority, production bootstrap,
 FreeBSD service fencing and durable recovery remain open.
 
+## Private-network real-chronyd readiness checkpoint (2026-10-29)
+
+All 66 local CTest groups pass. Native Linux default, --chronyd execution-only
+and --chronyd-readiness modes pass with the changed fixture. The readiness mode
+uses the same privately extracted Debian chronyd 4.6.1 binary, Type=exec, -x,
+NoNewPrivileges and no CAP_SYS_TIME. PrivateNetwork=yes confines the service to
+its disposable loopback namespace; no management or private-LAN interface is
+used. Port 123 and the stratum-8 local reference are test-only; no upstream
+source or UDP command endpoint is configured.
+
+The test opens the service MainPID's network namespace, requires it to differ
+from the current test thread's namespace, and enters it only in a joined worker
+thread. The worker refuses interfaces other than lo; final namespace snapshots
+require the service namespace unchanged and the main thread still in its original
+namespace. Execution-only mode proves shared-host-namespace refusal before UDP
+I/O, with cleared output. Probe retries share one deadline while waiting for
+startup; MainPID is rechecked and verified activity brackets the operation. Probing port
+124 fails readiness while activity remains true; explicit stop and a later
+restart succeed. The real port returns a correlated NTPv4 response with stratum
+8 through the existing production UDP parser. Invalid wrapper observation and
+exact cleanup checks continue to pass. No normal clock service/package, host
+clock, lab interface or Proxmox configuration is changed. Test units/aliases/
+masks/scratch and the staged root-owned binary are removed after validation.
+
+Only Linux-specific test/build code changes here; no production adapter or
+FreeBSD implementation changed, and no new FreeBSD live validation is claimed.
+Initial regeneration exposed the older sparse remote source tree; the complete
+tracked source set was copied into the existing disposable scratch before the
+successful build. Production readiness still needs retained identity/exclusive
+endpoint authority and an outer admission check after the full readiness step.
+The namespace helper is test-only and snapshot-based, not a production owner or
+responder-attribution mechanism. Local-reference wire synchronization is not
+external synchronization, clock discipline or full semantic configuration
+readback. Ordinary registration, FreeBSD fencing and durable recovery stay open.
+
 ## Infrastructure boundary
 
 

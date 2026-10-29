@@ -4,6 +4,8 @@
  * By default no clock daemon or interface is configured. Optional --chronyd
  * /absolute/trusted/binary exercises a private clock-denied daemon: no package
  * installation, upstream sources, NTP listener, or normal clock service changes.
+ * --chronyd-readiness instead probes only loopback in a private service network
+ * namespace. The probe worker enters that namespace; the main thread never does.
  * Unique masks and temporary definitions are removed; no shell is used.
  */
 #include "plugins/common/systemd_unit.h"
@@ -11,17 +13,100 @@
 #include "plugins/ntp/src/unit_bound_time_service.h"
 #include "plugins/ntp/src/verified_chrony_service.h"
 #include "plugins/ntp/src/linux/chrony_process.h"
+#include "plugins/ntp/src/ready_time_service.h"
 #include <systemd/sd-bus.h>
+#include <sched.h>
+#include <sys/stat.h>
+#include <net/if.h>
 #include <fcntl.h>
 #include <cerrno>
 #include <unistd.h>
 #include <iostream>
 #include <filesystem>
 #include <fstream>
+#include <algorithm>
+#include <thread>
 namespace {
 constexpr const char* service = "org.freedesktop.systemd1";
 constexpr const char* path = "/org/freedesktop/systemd1";
 constexpr const char* manager = "org.freedesktop.systemd1.Manager";
+/** Test-only namespace confinement, not a production UDP owner attestation.
+ * Read MainPID before/after the joined worker, require a namespace distinct from
+ * the test thread, and never change the main thread's namespace. Bounded probe
+ * retries accommodate asynchronous socket binding after Type=exec completion.
+ * Caller separately brackets this operation with verified lifecycle snapshots.
+ */
+bool ProbePrivateNetwork(const std::string& unit, const std::string& address,
+    std::uint16_t port, std::chrono::milliseconds timeout,
+    dang::ntp::NtpReadiness* result, std::string* error) {
+  if (result) *result = {};
+  dang::native::UnitPolicy before, after;
+  if (!dang::native::SystemdUnitPolicy(unit, &before, error)) return false;
+  if (!before.main_pid) {
+    if (error) *error = "test daemon lacks a live main process";
+    return false;
+  }
+  const int target = open(("/proc/" + std::to_string(before.main_pid) + "/ns/net").c_str(), O_RDONLY | O_CLOEXEC);
+  const int current = open("/proc/thread-self/ns/net", O_RDONLY | O_CLOEXEC);
+  struct stat a{}, b{};
+  const bool distinct = target >= 0 && current >= 0 && fstat(target, &a) == 0 &&
+      fstat(current, &b) == 0 && (a.st_dev != b.st_dev || a.st_ino != b.st_ino);
+  if (current >= 0) close(current);
+  if (!distinct) {
+    if (target >= 0) close(target);
+    if (error) *error = "test daemon lacks a distinct private network namespace";
+    return false;
+  }
+  bool ready = false;
+  std::thread worker([&] {
+    if (setns(target, CLONE_NEWNET) != 0) {
+      if (error) *error = "cannot enter test daemon network namespace";
+      return;
+    }
+    // Refuse probing if this is not the sterile loopback-only test namespace.
+    auto* interfaces = if_nameindex();
+    const bool loopback_only = interfaces && interfaces[0].if_index != 0 &&
+        std::string(interfaces[0].if_name) == "lo" && interfaces[1].if_index == 0;
+    if (interfaces) if_freenameindex(interfaces);
+    if (!loopback_only) {
+      if (error) *error = "test network namespace is not loopback-only";
+      return;
+    }
+    const auto deadline = std::chrono::steady_clock::now() + timeout;
+    for (;;) {
+      const auto remaining = std::chrono::duration_cast<std::chrono::milliseconds>(
+          deadline - std::chrono::steady_clock::now());
+      if (remaining.count() <= 0) break;
+      if (dang::ntp::ProbeLocalNtp(address, port,
+          std::min(remaining, std::chrono::milliseconds(100)), result, error)) {
+        ready = true; break;
+      }
+      std::this_thread::sleep_for(std::min(remaining, std::chrono::milliseconds(10)));
+    }
+  });
+  worker.join(); close(target);
+  if (!dang::native::SystemdUnitPolicy(unit, &after, error)) {
+    if (result) *result = {};
+    return false;
+  }
+  if (before.main_pid != after.main_pid) {
+    if (result) *result = {};
+    if (error) *error = "test daemon MainPID changed during private probe";
+    return false;
+  }
+  const int observed = open(("/proc/" + std::to_string(after.main_pid) + "/ns/net").c_str(), O_RDONLY | O_CLOEXEC);
+  struct stat c{}, d{};
+  const bool stable = observed >= 0 && fstat(observed, &c) == 0 &&
+      c.st_dev == a.st_dev && c.st_ino == a.st_ino &&
+      stat("/proc/thread-self/ns/net", &d) == 0 && d.st_dev == b.st_dev && d.st_ino == b.st_ino;
+  if (observed >= 0) close(observed);
+  if (!stable) {
+    if (result) *result = {};
+    if (error) *error = "test daemon or main thread network namespace changed";
+    return false;
+  }
+  return ready;
+}
 struct Observed {
   bool active = false, admitted = true;
   unsigned starts = 0, stops = 0, admissions = 0;
@@ -60,7 +145,7 @@ struct Fixture {
     std::ofstream fragment(chrony_root + "/managed.conf"); fragment.close();
     return static_cast<bool>(wrapper) && static_cast<bool>(fragment);
   }
-  bool InstallOwned(const std::string& live_binary = {}) {
+  bool InstallOwned(const std::string& live_binary = {}, bool private_network = false) {
     const std::string directory = "/run/systemd/system/";
     const int fd = open((directory + owned).c_str(), O_CREAT | O_EXCL | O_WRONLY | O_CLOEXEC | O_NOFOLLOW, 0644);
     if (fd < 0) return false;
@@ -71,7 +156,8 @@ struct Fixture {
         "[Unit]\nDescription=Disposable clock-denied chrony test\n[Service]\nType=exec\n"
         "ExecStart=" + live_binary + " -n -x -u root -f " + chrony_root + "/main.conf\n"
         "NoNewPrivileges=yes\nCapabilityBoundingSet=~CAP_SYS_TIME\n"
-        "TimeoutStartSec=10\nTimeoutStopSec=10\n";
+        "TimeoutStartSec=10\nTimeoutStopSec=10\n" +
+        (private_network ? "PrivateNetwork=yes\n" : "");
     std::size_t written = 0;
     while (written < text.size()) {
       const auto count = write(fd, text.data() + written, text.size() - written);
@@ -154,7 +240,8 @@ int main(int argc, char** argv) {
   // Restrict the optional executable to unquoted, specifier-free unit syntax.
   // File ownership, ancestor trust and live identity are checked by the factory.
   std::string live_binary;
-  if (argc == 3 && std::string(argv[1]) == "--chronyd") {
+  const bool readiness = argc == 3 && std::string(argv[1]) == "--chronyd-readiness";
+  if (argc == 3 && (std::string(argv[1]) == "--chronyd" || readiness)) {
     live_binary = argv[2];
     if (live_binary.empty() || live_binary.front() != '/' || live_binary.find_first_not_of(
         "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789/_.-") != std::string::npos) return 2;
@@ -233,24 +320,54 @@ int main(int argc, char** argv) {
   if (!test.CleanOwned()) return 1;
   std::cout << "PASS: canonical native lifecycle starts/stops harmless oneshot; alias cannot observe or stop it\n";
   if (!live_binary.empty()) {
-    // All daemon-owned paths are unique to this invocation; port 0 disables NTP
-    // service, cmdport 0 disables UDP control, and the Unix socket stays private.
+    // All daemon-owned paths are unique. Default live mode disables NTP; the
+    // readiness variant serves only a private network namespace's loopback.
+    // Both disable UDP control and keep the Unix socket in private scratch.
     std::ofstream wrapper(test.chrony_root + "/main.conf");
     wrapper << "include " << test.chrony_root << "/managed.conf\ncmdport 0\npidfile "
             << test.chrony_root << "/chronyd.pid\nbindcmdaddress " << test.chrony_root << "/chronyd.sock\n";
+    if (readiness) wrapper << "bindaddress 127.0.0.1\nallow 127.0.0.1\n";
     wrapper.close();
     std::ofstream fragment(test.chrony_root + "/managed.conf");
-    fragment << "port 0\nlocal stratum 8\n"; fragment.close();
+    fragment << (readiness ? "port 123\n" : "port 0\n") << "local stratum 8\n"; fragment.close();
     execution.binary = live_binary;
     execution.type = dang::ntp::ChronyUnitType::kExec;
     if (!wrapper || !fragment || !dang::ntp::ValidateChronyExecutionPolicy(execution, &error) ||
-        !test.InstallOwned(live_binary)) return 1;
+        !test.InstallOwned(live_binary, readiness)) return 1;
     bound_policy.owned_unit = test.owned;
     auto live = dang::ntp::CreateNativeVerifiedChronyTimeService(execution, bound_policy, &error);
     bool live_active = true;
     if (!live || !live->Active(&live_active, &error) || live_active ||
         !live->SetActive(true, &error) || !live->Active(&live_active, &error) || !live_active) {
       std::cerr << "clock-denied chrony lifecycle: " << error << '\n'; return 1;
+    }
+    if (!readiness) {
+      dang::ntp::NtpReadiness refused{0, 8, true};
+      if (ProbePrivateNetwork(test.owned, "127.0.0.1", 123, std::chrono::milliseconds(100),
+          &refused, &error) || refused.stratum != 0 || refused.synchronized ||
+          error.find("distinct private network namespace") == std::string::npos) return 1;
+      std::cout << "PASS: private probe refuses shared host network namespace before UDP I/O\n";
+    }
+    if (readiness) {
+      auto probe = [&](const std::string& address, std::uint16_t port,
+          std::chrono::milliseconds timeout, dang::ntp::NtpReadiness* state, std::string* message) {
+        return ProbePrivateNetwork(test.owned, address, port, timeout, state, message);
+      };
+      // A wrong endpoint cannot acknowledge readiness, but failure must leave
+      // the real service running until explicit compensation stops it.
+      dang::ntp::ReadyTimeService unready(*live, "127.0.0.1", 124,
+          std::chrono::milliseconds(150), probe);
+      if (unready.SetActive(true, &error) || !live->Active(&live_active, &error) ||
+          !live_active || !unready.SetActive(false, &error)) return 1;
+      dang::ntp::ReadyTimeService ready(*live, "127.0.0.1", 123,
+          std::chrono::milliseconds(3000), probe);
+      if (!ready.SetActive(true, &error)) {
+        std::cerr << "private NTP readiness: " << error << '\n'; return 1;
+      }
+      dang::ntp::NtpReadiness reply;
+      if (!probe("127.0.0.1", 123, std::chrono::milliseconds(1000), &reply, &error) ||
+          reply.stratum != 8 || !live->Active(&live_active, &error) || !live_active) return 1;
+      std::cout << "PASS: private-network NTP reply has configured stratum 8; wrong endpoint refuses readiness without implicit stop; explicit stop/restart succeeds\n";
     }
     // Execution tampering must not prevent explicit stop: Active refuses the
     // invalid wrapper, while stop uses the still-canonical owned unit directly.

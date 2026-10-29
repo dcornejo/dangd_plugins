@@ -221,8 +221,12 @@ only with one another. Packaging does not weaken dangd's duplicate-owner check.
   and live executable/argv/UID snapshots with stable MainPID checks. Refusal and
   portable lifecycle tests pass. Explicit Type=exec also supports builds without
   systemd notification; a private real chronyd starts, passes identity checks and
-  stops with clock control denied. Retained process authority, NTP readiness and
+  stops with clock control denied. Retained process authority, production readiness and
   ordinary production registration remain open.
+  An opt-in private-network test now observes a correlated stratum-8 NTP reply
+  and readiness-failure compensation on real chronyd. Production endpoint
+  ownership/readiness composition and semantic readback remain gated; the test
+  never exposes NTP on a lab or management interface or adjusts a clock.
 
 - `ntp` has a pinned, schema-validated RFC 9249
   `ietf-ntp@2022-07-05` foundation, a side-effect-free configuration parser and

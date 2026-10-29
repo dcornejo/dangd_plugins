@@ -186,6 +186,24 @@ fixture removes only its own artifacts and retains configuration on uncertain
 stop/cleanup for explicit recovery. Its additional authority callback is a test
 stub, not a production inventory of competing host clock agents.
 
+`systemd_fence_native_test --chronyd-readiness /trusted/path/chronyd` adds an
+isolated live protocol test: the disposable unit has PrivateNetwork=yes, with
+only loopback, port 123 and a local stratum-8 reference (no upstream sources).
+A joined probe worker enters the service's distinct network namespace; the main
+test thread never changes namespace. MainPID snapshots and the verified
+lifecycle bracket the exchange. Bounded probe retries allow asynchronous UDP
+binding after Type=exec. A wrong-port readiness failure leaves activity intact
+until explicit stop; a later restart and correlated stratum-8 response pass.
+The existing wrapper-revocation/explicit-stop test then runs before cleanup.
+
+This is deliberately test-only composition of ReadyTimeService with the verified
+lifecycle. Its namespace/probe helper is not installed in the provider. It does
+not add production UDP responder attribution, exclusive endpoint ownership,
+retained process/namespace authority or an outer authority check after readiness.
+A local reference can report synchronized wire fields even with clock discipline
+denied; neither the reply nor stratum 8 proves external time accuracy. Full
+semantic configuration readback and ordinary production registration remain open.
+
 ## Retained activation authority
 
 `AuthorityTimeService` owns a lifecycle/readiness composition and a read-only

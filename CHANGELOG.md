@@ -9,6 +9,15 @@ All notable changes to the external dangd plugin collection are recorded here.
 
 ### Changed
 
+- Added opt-in real-chronyd readiness testing in a disposable systemd private
+  network namespace. A joined probe thread alone enters that namespace, verifies
+  distinct namespace/MainPID snapshots, and exchanges correlated NTP packets over
+  loopback. Configured stratum 8 is observed; wrong-port readiness fails without
+  implicit stop, explicit compensation/restart succeeds, and execution/wrapper
+  safeguards still pass. Normal services/interfaces/clocks remain unchanged.
+  This is test-only readiness evidence, not production endpoint ownership,
+  synchronization, semantic readback or complete activation-authority wiring.
+
 - Added explicit verified-chrony Type=exec policy for foreground builds without
   systemd notification support; notify remains the default and mismatches fail
   closed. Eight verifier cases pass on Linux/FreeBSD. Native Linux tests now
