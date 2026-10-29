@@ -704,7 +704,8 @@ if(BUILD_TESTING)
   add_test(NAME rfc9249_canonical_unit_lifecycle COMMAND ntp_unit_bound_time_service_test)
   add_executable(ntp_verified_chrony_test tests/ntp_verified_chrony_test.cc
     plugins/ntp/src/verified_chrony_service.cc plugins/ntp/src/unit_bound_time_service.cc
-    plugins/ntp/src/systemd_admission.cc plugins/ntp/src/authority_time_service.cc)
+    plugins/ntp/src/systemd_admission.cc plugins/ntp/src/authority_time_service.cc
+    plugins/ntp/src/ready_time_service.cc plugins/ntp/src/ntp_readiness.cc)
   target_compile_features(ntp_verified_chrony_test PRIVATE cxx_std_20)
   target_include_directories(ntp_verified_chrony_test PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
   target_link_libraries(ntp_verified_chrony_test PRIVATE GTest::gtest_main)
@@ -740,6 +741,7 @@ if(BUILD_TESTING)
   add_test(NAME rfc9249_retained_activation_authority COMMAND ntp_authority_time_service_test)
   add_executable(ntp_ready_time_service_test tests/ntp_ready_time_service_test.cc
     plugins/ntp/src/ready_time_service.cc plugins/ntp/src/ntp_readiness.cc
+    plugins/ntp/src/authority_time_service.cc
     plugins/ntp/src/freebsd/ntpd_transaction.cc plugins/ntp/src/managed_file.cc)
   target_compile_features(ntp_ready_time_service_test PRIVATE cxx_std_20)
   target_include_directories(ntp_ready_time_service_test PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")

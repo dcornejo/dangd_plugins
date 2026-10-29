@@ -144,6 +144,13 @@ read-only proc namespace descriptors, setns in a joined worker and native UDP
 queries; it never invokes ip/nsenter/chronyc or a shell. Only disposable loopback
 is used. This helper is test-only, not production endpoint ownership/readiness
 authority or automatic host network configuration.
+The explicit owning ready-chrony factory now places native mask admission around
+the complete verified lifecycle/probe/final-observation chain. It neither spawns
+helpers nor supplies a guessed endpoint probe; trusted bootstrap must provide
+retained endpoint authority. Native tests remove only the disposable mask after
+a valid NTP reply, exercise refusal and explicit stop, then restore it for a
+successful restart. Inactive cleanup keeps canonical-unit checks without stale
+configuration preflight. No normal service or host-clock mutation is introduced.
 
 - `example`: no operating-system mutation and no process creation.
 - `kea`: no process creation. Configuration, status, leases, hosts,

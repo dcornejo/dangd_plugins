@@ -914,6 +914,42 @@ responder-attribution mechanism. Local-reference wire synchronization is not
 external synchronization, clock discipline or full semantic configuration
 readback. Ordinary registration, FreeBSD fencing and durable recovery stay open.
 
+## Owning readiness and post-probe admission checkpoint (2026-10-29)
+
+All 66 local CTest groups pass. Ten execution-verifier cases and twelve readiness
+cases pass per Linux/FreeBSD. Added cases cover pure construction/native refusal,
+frozen endpoint policy, retained probe dependencies, storage-only destruction,
+exact outer-admission/start/observe/probe/observe/admission order, revoked final
+admission, blocked further activation, probe diagnostics without a final
+admission or implicit stop, and explicit cleanup. Inactive observation still
+requires independent lifecycle authority; unknown activity never becomes false
+success. Active observation/start still require trusted execution inputs.
+
+Native Linux default, execution-only and private-network readiness modes pass.
+The readiness mode now uses CreateNativeReadyChronyTimeService, with one outer
+retained systemd admission guard over the full readiness step. After a valid
+real chronyd reply, the test removes only its disposable competitor mask through
+native D-Bus calls. Final admission rejects success while activity remains true;
+another start refuses without probing. Explicit stop succeeds, the fixture mask
+is restored, and re-admitted restart succeeds. A subsequently tampered wrapper
+refuses active observation, but the owning readiness composite can stop and
+confirm canonical inactivity without revalidating that revoked input. All
+fixture-owned units/aliases/masks/configuration/staged binaries are cleaned.
+
+FreeBSD source copying initially produced future mtimes and a repeated CMake
+regeneration failure; recopying into the disposable build scratch with guest-
+local extraction times resolves this without changing its clock. No normal
+service, host clock, LAN/management interface or Proxmox setting changes. The
+native factory remains unsupported on FreeBSD; its portable tests are not a live
+FreeBSD chronyd claim. The additional host-authority callback and namespace probe
+remain fixture implementations, not global exclusion or production ownership.
+
+This closes explicit post-readiness admission ordering and owning composition,
+not retained/exclusive UDP endpoint/process/namespace authority, full semantic
+configuration readback, external synchronization, ordinary owner registration,
+FreeBSD service fencing or durable recovery. Probe/admission/lifecycle bounds
+remain separate. No core runtime or ABI change.
+
 ## Infrastructure boundary
 
 

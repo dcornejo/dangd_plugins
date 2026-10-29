@@ -348,33 +348,66 @@ int main(int argc, char** argv) {
           error.find("distinct private network namespace") == std::string::npos) return 1;
       std::cout << "PASS: private probe refuses shared host network namespace before UDP I/O\n";
     }
+    std::unique_ptr<dang::ntp::TimeService> ready;
     if (readiness) {
+      bool revoke_mask = false;
+      unsigned probes = 0;
       auto probe = [&](const std::string& address, std::uint16_t port,
           std::chrono::milliseconds timeout, dang::ntp::NtpReadiness* state, std::string* message) {
-        return ProbePrivateNetwork(test.owned, address, port, timeout, state, message);
+        ++probes;
+        if (!ProbePrivateNetwork(test.owned, address, port, timeout, state, message)) return false;
+        // Revoke only the disposable competitor mask after a valid reply. The
+        // new outer guard must reject acknowledgement after the whole probe.
+        if (revoke_mask) {
+          if (!test.Mask(false, false)) return false;
+          test.persistent = false;
+          if (!test.Reload()) return false;
+        }
+        return true;
       };
       // A wrong endpoint cannot acknowledge readiness, but failure must leave
       // the real service running until explicit compensation stops it.
-      dang::ntp::ReadyTimeService unready(*live, "127.0.0.1", 124,
-          std::chrono::milliseconds(150), probe);
-      if (unready.SetActive(true, &error) || !live->Active(&live_active, &error) ||
-          !live_active || !unready.SetActive(false, &error)) return 1;
-      dang::ntp::ReadyTimeService ready(*live, "127.0.0.1", 123,
-          std::chrono::milliseconds(3000), probe);
-      if (!ready.SetActive(true, &error)) {
+      auto unready = dang::ntp::CreateNativeReadyChronyTimeService(execution, bound_policy,
+          {"127.0.0.1", 124, std::chrono::milliseconds(150)}, probe, &error);
+      if (!unready || unready->SetActive(true, &error) || !live->Active(&live_active, &error) ||
+          !live_active || !unready->SetActive(false, &error)) return 1;
+      ready = dang::ntp::CreateNativeReadyChronyTimeService(execution, bound_policy,
+          {"127.0.0.1", 123, std::chrono::milliseconds(3000)}, probe, &error);
+      if (!ready || !ready->SetActive(true, &error)) {
         std::cerr << "private NTP readiness: " << error << '\n'; return 1;
       }
       dang::ntp::NtpReadiness reply;
       if (!probe("127.0.0.1", 123, std::chrono::milliseconds(1000), &reply, &error) ||
           reply.stratum != 8 || !live->Active(&live_active, &error) || !live_active) return 1;
       std::cout << "PASS: private-network NTP reply has configured stratum 8; wrong endpoint refuses readiness without implicit stop; explicit stop/restart succeeds\n";
+      revoke_mask = true;
+      if (ready->SetActive(true, &error) || error.find("competing service " + test.unit) == std::string::npos ||
+          !live->Active(&live_active, &error) || !live_active) return 1;
+      const auto completed_probes = probes;
+      if (ready->SetActive(true, &error) || probes != completed_probes ||
+          !ready->SetActive(false, &error)) return 1;
+      test.persistent = true;
+      if (!test.Mask(true, false) || !test.Reload()) return 1;
+      revoke_mask = false;
+      if (!ready->SetActive(true, &error)) return 1;
+      std::cout << "PASS: mask loss after valid readiness reply refuses activation acknowledgement; further start never probes; explicit stop and re-admitted restart succeed\n";
+      // The retained probe's referenced test state must outlive the composite.
+      // Stop after wrapper revocation here, before these captures leave scope.
+      std::ofstream invalid(test.chrony_root + "/main.conf", std::ios::app);
+      invalid << "invalid-fixture-directive\n"; invalid.close();
+      if (!invalid || ready->Active(&live_active, &error) || live_active ||
+          !ready->SetActive(false, &error) || !ready->Active(&live_active, &error) || live_active) return 1;
+      ready.reset();
+      std::cout << "PASS: owned readiness confirms inactive cleanup after wrapper authority is revoked\n";
     }
     // Execution tampering must not prevent explicit stop: Active refuses the
     // invalid wrapper, while stop uses the still-canonical owned unit directly.
-    std::ofstream invalid(test.chrony_root + "/main.conf", std::ios::app);
-    invalid << "invalid-fixture-directive\n"; invalid.close();
-    if (!invalid || live->Active(&live_active, &error) || live_active ||
-        !live->SetActive(false, &error) || !bound->Active(&live_active, &error) ||
+    if (!readiness) {
+      std::ofstream invalid(test.chrony_root + "/main.conf", std::ios::app);
+      invalid << "invalid-fixture-directive\n"; invalid.close();
+      if (!invalid || live->Active(&live_active, &error) || live_active) return 1;
+    }
+    if (!live->SetActive(false, &error) || !bound->Active(&live_active, &error) ||
         live_active || !test.CleanOwned()) return 1;
     std::cout << "PASS: private real chronyd starts with -x and no CAP_SYS_TIME; live identity verified; invalid wrapper refuses observation but permits explicit stop\n";
   }

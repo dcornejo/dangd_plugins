@@ -4,6 +4,7 @@
 #pragma once
 #include "plugins/ntp/src/systemd_admission.h"
 #include "plugins/common/systemd_unit.h"
+#include "plugins/ntp/src/ready_time_service.h"
 namespace dang::ntp {
 /** Clock denial is test policy, never an implicit grant of host discipline. */
 enum class ChronyClockMode { kClockDenied, kHostDiscipline };
@@ -43,11 +44,13 @@ struct ChronyExecutionChecks {
   std::function<bool(ChronyExecutionSnapshot*, std::string*)> snapshot;
   std::function<bool(std::uint32_t, std::string*)> process;
 };
-/** Preflight before observation/start, attest active process, then recheck unit
+/** Preflight before active observation/start, attest process, then recheck unit
  * metadata/MainPID. Stop bypasses file/execution preflight for compensation,
  * relying on the supplied lifecycle's independent exact-unit safeguards.
  * Output activity is false on failure; no automatic cleanup/retry/destructor I/O.
  * Post-start failure may leave activity changed and needs explicit compensation.
+ * Inactive observation uses the independently trusted lifecycle only, so revoked
+ * execution inputs cannot block confirmation of an explicit completed stop.
  */
 std::unique_ptr<TimeService> CreateVerifiedChronyTimeService(std::unique_ptr<TimeService>,
     ChronyExecutionPolicy, ChronyExecutionChecks, std::string* error);
@@ -64,4 +67,16 @@ std::unique_ptr<TimeService> CreateVerifiedChronyTimeService(std::unique_ptr<Tim
  */
 std::unique_ptr<TimeService> CreateNativeVerifiedChronyTimeService(ChronyExecutionPolicy,
     SystemdTimeAuthorityPolicy, std::string* error);
+/** Own verified execution inside readiness, with systemd admission outside the
+ * entire activation/probe/final-observation operation. No constructor I/O or
+ * implicit compensation; failed final admission may leave a live daemon. Stop
+ * and inactive confirmation bypass revoked execution/admission checks but retain
+ * canonical unit safeguards. The mandatory trusted probe must retain and check
+ * endpoint/process/namespace authority independently; no default guessed UDP
+ * responder is supplied. Probe and admission budgets are separate, not a total
+ * lifecycle deadline. Linux only; no ordinary owner registration or readback.
+ */
+std::unique_ptr<TimeService> CreateNativeReadyChronyTimeService(ChronyExecutionPolicy,
+    SystemdTimeAuthorityPolicy, TimeReadinessPolicy, ReadyTimeService::Probe,
+    std::string* error);
 }

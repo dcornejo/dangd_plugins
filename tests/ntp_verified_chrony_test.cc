@@ -18,7 +18,7 @@ ChronyExecutionSnapshot Snapshot(const ChronyExecutionPolicy& policy) {
   snapshot.commands = {{policy.binary, ChronyExecutionArguments(policy), false}}; return snapshot;
 }
 struct State {
-  bool active = false, files = true, process = true, metadata = true;
+  bool active = false, files = true, process = true, metadata = true, readable = true;
   unsigned file_checks = 0, snapshots = 0, processes = 0;
   std::vector<bool> requests;
   ChronyExecutionSnapshot snapshot = Snapshot(Policy());
@@ -27,7 +27,13 @@ struct State {
 class Service final : public TimeService {
  public:
   explicit Service(std::shared_ptr<State> state) : state_(std::move(state)) {}
-  bool Active(bool* active, std::string*) override { *active = state_->active; return true; }
+  bool Active(bool* active, std::string* error) override {
+    if (!state_->readable) {
+      if (error) *error = "owned lifecycle identity unavailable";
+      return false;
+    }
+    *active = state_->active; return true;
+  }
   bool SetActive(bool active, std::string*) override { state_->requests.push_back(active); state_->active = active; return true; }
  private:
   std::shared_ptr<State> state_;
@@ -123,8 +129,12 @@ TEST(VerifiedChrony, BadPreflightNeverChangesLifecycleAndStopBypassesRevokedChec
   auto state = std::make_shared<State>(); state->files = false; std::string error;
   auto service = CreateVerifiedChronyTimeService(std::make_unique<Service>(state), Policy(), Checks(state), &error);
   EXPECT_FALSE(service->SetActive(true, &error)); EXPECT_TRUE(state->requests.empty()); EXPECT_EQ(state->snapshots, 0U);
-  bool active = true; EXPECT_FALSE(service->Active(&active, &error)); EXPECT_FALSE(active);
+  bool active = true;
+  EXPECT_TRUE(service->Active(&active, &error)); EXPECT_FALSE(active); // Independently observed inactive.
+  state->active = true;
+  EXPECT_FALSE(service->Active(&active, &error)); EXPECT_FALSE(active); // Live daemon still needs files.
   EXPECT_TRUE(service->SetActive(false, &error)); EXPECT_EQ(state->requests, std::vector<bool>{false});
+  EXPECT_TRUE(service->Active(&active, &error)); EXPECT_FALSE(active);
   state->files = true; state->snapshot.unit.type = "oneshot";
   EXPECT_FALSE(service->SetActive(true, &error)); EXPECT_EQ(state->requests.size(), 1U);
 }
@@ -138,6 +148,19 @@ TEST(VerifiedChrony, ActiveProcessIsAttestedAndPidChangeRetainsExplicitCleanup) 
   EXPECT_NE(error.find("MainPID changed"), std::string::npos);
   EXPECT_EQ(state->requests, (std::vector<bool>{true, true}));
   EXPECT_TRUE(service->SetActive(false, &error)); EXPECT_FALSE(state->active);
+}
+TEST(VerifiedChrony, InactiveObservationStillRequiresIndependentLifecycleAuthority) {
+  auto state = std::make_shared<State>(); state->files = false; state->readable = false;
+  std::string error;
+  auto service = CreateVerifiedChronyTimeService(std::make_unique<Service>(state), Policy(), Checks(state), &error);
+  bool active = true;
+  EXPECT_FALSE(service->Active(&active, &error)); EXPECT_FALSE(active);
+  EXPECT_EQ(error, "owned lifecycle identity unavailable"); EXPECT_EQ(state->file_checks, 0U);
+  state->readable = true;
+  EXPECT_TRUE(service->Active(&active, &error)); EXPECT_FALSE(active); EXPECT_EQ(state->file_checks, 0U);
+  state->active = true;
+  EXPECT_FALSE(service->Active(&active, &error)); EXPECT_FALSE(active); EXPECT_EQ(state->file_checks, 1U);
+  EXPECT_TRUE(state->requests.empty());
 }
 TEST(VerifiedChrony, MissingOrUnverifiedProcessCannotPublishActivityOrSuccess) {
   auto state = std::make_shared<State>(); state->active = true; std::string error;
@@ -159,6 +182,25 @@ TEST(VerifiedChrony, NativeFactoryRejectsUnitMismatchOrUnsupportedPlatformWithou
   EXPECT_EQ(CreateNativeVerifiedChronyTimeService(policy, authority, &error), nullptr);
 #endif
   EXPECT_EQ(calls, 0U);
+}
+TEST(VerifiedChrony, NativeReadyFactoryValidatesBeforeAdmissionOrProbe) {
+  unsigned admissions = 0, probes = 0; std::string error;
+  SystemdTimeAuthorityPolicy authority{.owned_unit=Policy().unit, .competing_units={"competing.service"},
+      .authority_owner=std::make_shared<int>(1), .admit_host_clock=[&](std::string*) { ++admissions; return true; }};
+  ReadyTimeService::Probe probe = [&](const auto&, auto, auto, auto*, auto*) { ++probes; return true; };
+  TimeReadinessPolicy readiness{"127.0.0.1", 1123, std::chrono::milliseconds(100)};
+  EXPECT_EQ(CreateNativeReadyChronyTimeService(Policy(), authority, readiness, {}, &error), nullptr);
+  auto bad = readiness; bad.port = 0;
+  EXPECT_EQ(CreateNativeReadyChronyTimeService(Policy(), authority, bad, probe, &error), nullptr);
+  auto wrong = authority; wrong.owned_unit = "other.service";
+  EXPECT_EQ(CreateNativeReadyChronyTimeService(Policy(), wrong, readiness, probe, &error), nullptr);
+  auto service = CreateNativeReadyChronyTimeService(Policy(), authority, readiness, probe, &error);
+#if defined(__linux__)
+  EXPECT_NE(service, nullptr); // Construction must not query non-existent deployment paths/units.
+#else
+  EXPECT_EQ(service, nullptr);
+#endif
+  EXPECT_EQ(admissions, 0U); EXPECT_EQ(probes, 0U);
 }
 }
 }

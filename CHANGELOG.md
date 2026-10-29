@@ -9,6 +9,16 @@ All notable changes to the external dangd plugin collection are recorded here.
 
 ### Changed
 
+- Added owning readiness composition and an explicit native ready-chrony
+  factory: retained systemd admission now surrounds verified execution, the
+  required caller-owned endpoint probe and final active observation. Inactive
+  observation retains canonical lifecycle checks but bypasses revoked execution
+  inputs, allowing stop confirmation after wrapper tampering. Portable ordering,
+  validation, dependency lifetime and failure/cleanup regressions pass; native
+  Linux revocation after a valid NTP reply refuses acknowledgement and further
+  starts, while exact stop and re-admitted restart succeed. Production endpoint
+  authority/registration and semantic readback remain gated; no core ABI change.
+
 - Added opt-in real-chronyd readiness testing in a disposable systemd private
   network namespace. A joined probe thread alone enters that namespace, verifies
   distinct namespace/MainPID snapshots, and exchanges correlated NTP packets over

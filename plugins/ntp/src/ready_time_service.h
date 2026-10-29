@@ -3,10 +3,19 @@
 /** @file Readiness acknowledgement composed with an owned time service. */
 #pragma once
 #include <functional>
+#include <memory>
 #include "plugins/ntp/src/ntp_readiness.h"
 #include "plugins/ntp/src/time_service.h"
 
 namespace dang::ntp {
+/** Frozen local endpoint/budget, never inferred from a host's default daemon. */
+struct TimeReadinessPolicy {
+  std::string address;
+  std::uint16_t port = 0;
+  std::chrono::milliseconds timeout{5000};
+};
+/** Pure policy validation. Does not inspect, start, probe or adjust a clock. */
+bool ValidateTimeReadinessPolicy(const TimeReadinessPolicy&, std::string* error);
 /**
  * Decorate an independently trusted lifecycle with bounded NTP readiness.
  *
@@ -43,4 +52,13 @@ class ReadyTimeService final : public TimeService {
   std::chrono::milliseconds timeout_;
   Probe probe_;
 };
+/** Own the lifecycle and probe by value, keeping the borrowed decorator inside
+ * their lifetime. Construction only validates policy/callback presence. Stop
+ * requires independently trustworthy inactive observation from the lifecycle;
+ * destruction releases storage without stop/probe/recovery. Probe callbacks
+ * retain their own dependencies and must establish deployment/endpoint ownership
+ * independently. A successful unauthenticated reply alone does not do so.
+ */
+std::unique_ptr<TimeService> CreateReadyTimeService(std::unique_ptr<TimeService>,
+    TimeReadinessPolicy, ReadyTimeService::Probe, std::string* error);
 }  // namespace dang::ntp

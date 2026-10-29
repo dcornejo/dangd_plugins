@@ -151,7 +151,7 @@ support (including the tested Debian 4.6.1 package). There is no automatic
 fallback to exec/simple/forking. Exec completion only confirms successful
 execution; neither selection is an NTP readiness or semantic readback probe.
 
-Before observation/start the verifier checks root-owned directory/executable/
+Before active observation/start the verifier checks root-owned directory/executable/
 definition trust and the restricted deployment-local wrapper/managed file tree.
 Host mode forbids temporary ancestors; denied-clock mode permits explicit test
 scratch ancestors. Both use restricted wrapper grammar; that grammar alone does
@@ -162,6 +162,9 @@ MainPID. Failed observation clears activity. Post-start refusal may leave the
 service active and needs explicit compensation, never implicit retry/undo.
 Stop bypasses stale execution/file checks but keeps independent canonical-unit
 identity requirements so cleanup cannot silently redirect to another unit.
+Inactive observations likewise use only that independent canonical lifecycle;
+they never pretend unknown/transitional activity is inactive, but no longer
+require stale configuration/execution inputs to confirm an observed stop.
 
 This is snapshot attestation, not retained process authority or an atomic fence
 against privileged file/PID replacement. Live GIDs/supplementary groups, PID-
@@ -196,13 +199,44 @@ binding after Type=exec. A wrong-port readiness failure leaves activity intact
 until explicit stop; a later restart and correlated stratum-8 response pass.
 The existing wrapper-revocation/explicit-stop test then runs before cleanup.
 
-This is deliberately test-only composition of ReadyTimeService with the verified
-lifecycle. Its namespace/probe helper is not installed in the provider. It does
-not add production UDP responder attribution, exclusive endpoint ownership,
-retained process/namespace authority or an outer authority check after readiness.
+The fixture now uses the explicit owning ready-chrony factory described below.
+Its namespace/probe helper is not installed in the provider. It does not add
+production UDP responder attribution, exclusive endpoint ownership or retained
+process/namespace authority.
 A local reference can report synchronized wire fields even with clock discipline
 denied; neither the reply nor stratum 8 proves external time accuracy. Full
 semantic configuration readback and ordinary production registration remain open.
+
+### Owned readiness inside retained admission
+
+`CreateReadyTimeService(lifecycle, policy, probe, error)` owns its lifecycle and
+copies a loopback endpoint/port/1..30000ms policy plus a mandatory probe. It only
+validates at construction; no files, bus, probe, lifecycle or authority callback
+is consulted. The borrowing decorator is destroyed before the owned lifecycle;
+destruction never stops, probes or compensates. Callback dependencies must remain
+independently valid throughout operations.
+
+`CreateNativeReadyChronyTimeService(execution, authority, readiness, probe,
+error)` assembles one outer systemd authority guard over owned readiness over
+verified canonical lifecycle. Each activation checks admission, performs verified
+start and active observation, invokes the trusted probe, rechecks active process
+identity, then rechecks admission. Even a valid response cannot acknowledge a
+revoked competitor mask or additional host authority. A failed post-check may
+leave a daemon active; no implicit stop/retry occurs. Further starts refuse
+before probing. Explicit stop bypasses admission and execution-input preflight,
+then confirms canonical inactivity without requiring a valid old wrapper.
+
+The probe is mandatory and has no guessed/default responder: trusted bootstrap
+must retain/check exclusive endpoint, process and namespace authority itself.
+This factory supplies composition/order, not those missing native ownership
+mechanisms. Admission scan, lifecycle calls and probe budgets are separate, not
+one end-to-end deadline. Ordinary module registration does not create this owner.
+Native construction is Linux-only; portable owning readiness and refusal/order
+tests run on both Linux and FreeBSD. Ten execution-verifier and twelve readiness
+cases pass per OS. The isolated native fixture proves mask loss after an actual
+reply refuses success, stop after revocation works, restored admission permits
+restart, and tampered-wrapper stop/inactive confirmation succeeds. No successful
+host discipline or production-readiness claim follows.
 
 ## Retained activation authority
 

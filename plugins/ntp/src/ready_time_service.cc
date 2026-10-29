@@ -10,16 +10,34 @@ bool Fail(const char* message, std::string* error) {
   if (error) *error = message;
   return false;
 }
+class OwnedReady final : public TimeService {
+ public:
+  OwnedReady(std::unique_ptr<TimeService> lifecycle, TimeReadinessPolicy policy,
+      ReadyTimeService::Probe probe)
+      : lifecycle_(std::move(lifecycle)), ready_(*lifecycle_, std::move(policy.address),
+          policy.port, policy.timeout, std::move(probe)) {}
+  bool Active(bool* active, std::string* error) override { return ready_.Active(active, error); }
+  bool SetActive(bool active, std::string* error) override { return ready_.SetActive(active, error); }
+ private:
+  // Reverse destruction releases the borrowing decorator before its lifecycle.
+  std::unique_ptr<TimeService> lifecycle_;
+  ReadyTimeService ready_;
+};
 }  // namespace
+bool ValidateTimeReadinessPolicy(const TimeReadinessPolicy& policy, std::string* error) {
+  if (error) error->clear();
+  if ((policy.address != "127.0.0.1" && policy.address != "::1") || policy.port == 0 ||
+      policy.timeout.count() < 1 || policy.timeout.count() > 30000)
+    return Fail("invalid time-service readiness policy", error);
+  return true;
+}
 ReadyTimeService::ReadyTimeService(TimeService& lifecycle, std::string address,
     std::uint16_t port, std::chrono::milliseconds timeout, Probe probe)
     : lifecycle_(lifecycle), address_(std::move(address)), port_(port),
       timeout_(timeout), probe_(std::move(probe)) {}
 bool ReadyTimeService::Valid(std::string* error) const {
-  if ((address_ != "127.0.0.1" && address_ != "::1") || port_ == 0 ||
-      timeout_.count() < 1 || timeout_.count() > 30000 || !probe_)
-    return Fail("invalid time-service readiness policy", error);
-  return true;
+  return ValidateTimeReadinessPolicy({address_, port_, timeout_}, error) &&
+      (probe_ || Fail("missing time-service readiness probe", error));
 }
 bool ReadyTimeService::Active(bool* active, std::string* error) {
   if (error) error->clear();
@@ -44,5 +62,13 @@ bool ReadyTimeService::SetActive(bool active, std::string* error) {
   if (!lifecycle_.Active(&observed, error)) return false;
   if (!observed) return Fail("time service exited during readiness", error);
   return true;
+}
+std::unique_ptr<TimeService> CreateReadyTimeService(std::unique_ptr<TimeService> lifecycle,
+    TimeReadinessPolicy policy, ReadyTimeService::Probe probe, std::string* error) {
+  if (!ValidateTimeReadinessPolicy(policy, error)) return nullptr;
+  if (!lifecycle || !probe) {
+    Fail("owned readiness requires lifecycle and probe", error); return nullptr;
+  }
+  return std::make_unique<OwnedReady>(std::move(lifecycle), std::move(policy), std::move(probe));
 }
 }  // namespace dang::ntp

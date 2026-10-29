@@ -27,7 +27,10 @@ class Verified final : public TimeService {
     if (error) error->clear();
     if (!active) return Fail("missing verified chrony activity output", error);
     *active = false; bool observed = false;
-    if (!Preflight(error) || !service_->Active(&observed, error) || (observed && !Process(error))) return false;
+    if (!service_->Active(&observed, error)) return false;
+    // Canonical inactive observation is sufficient to confirm explicit cleanup.
+    // Active processes still require complete file/metadata/process attestation.
+    if (observed && (!Preflight(error) || !Process(error))) return false;
     *active = observed; return true;
   }
   bool SetActive(bool active, std::string* error) override {
@@ -97,13 +100,17 @@ std::unique_ptr<TimeService> CreateVerifiedChronyTimeService(std::unique_ptr<Tim
   }
   return std::make_unique<Verified>(std::move(service), std::move(policy), std::move(checks));
 }
-std::unique_ptr<TimeService> CreateNativeVerifiedChronyTimeService(ChronyExecutionPolicy policy,
-    SystemdTimeAuthorityPolicy authority, std::string* error) {
+namespace {
+bool MatchingAuthority(const ChronyExecutionPolicy& policy,
+    const SystemdTimeAuthorityPolicy& authority, std::string* error) {
   if (!ValidateChronyExecutionPolicy(policy, error) || !ValidateSystemdTimeAuthorityPolicy(authority, error))
-    return nullptr;
+    return false;
   if (policy.unit != authority.owned_unit) {
-    Fail("chrony execution and authority units disagree", error); return nullptr;
+    return Fail("chrony execution and authority units disagree", error);
   }
+  return true;
+}
+std::unique_ptr<TimeService> NativeExecution(ChronyExecutionPolicy policy, std::string* error) {
 #if defined(__linux__)
   auto lifecycle = CreateUnitBoundTimeService(policy.unit, {
       .canonical = native::SystemdCanonicalService, .observe = native::SystemdUnitActive,
@@ -136,11 +143,30 @@ std::unique_ptr<TimeService> CreateNativeVerifiedChronyTimeService(ChronyExecuti
     .process = [policy](std::uint32_t pid, std::string* diagnostic) {
       return ValidateChronyProcess(pid, policy.binary, ChronyExecutionArguments(policy), 0, diagnostic);
     }};
-  auto verified = CreateVerifiedChronyTimeService(std::move(lifecycle), std::move(policy), std::move(checks), error);
-  if (!verified) return nullptr;
-  return CreateSystemdAuthorityTimeService(std::move(verified), std::move(authority), error);
+  return CreateVerifiedChronyTimeService(std::move(lifecycle), std::move(policy), std::move(checks), error);
 #else
+  (void)policy;
   Fail("native verified chrony lifecycle requires Linux", error); return nullptr;
 #endif
+}
+}
+std::unique_ptr<TimeService> CreateNativeVerifiedChronyTimeService(ChronyExecutionPolicy policy,
+    SystemdTimeAuthorityPolicy authority, std::string* error) {
+  if (!MatchingAuthority(policy, authority, error)) return nullptr;
+  auto verified = NativeExecution(std::move(policy), error);
+  if (!verified) return nullptr;
+  return CreateSystemdAuthorityTimeService(std::move(verified), std::move(authority), error);
+}
+std::unique_ptr<TimeService> CreateNativeReadyChronyTimeService(ChronyExecutionPolicy policy,
+    SystemdTimeAuthorityPolicy authority, TimeReadinessPolicy readiness,
+    ReadyTimeService::Probe probe, std::string* error) {
+  if (!MatchingAuthority(policy, authority, error) || !ValidateTimeReadinessPolicy(readiness, error))
+    return nullptr;
+  if (!probe) { Fail("chrony readiness requires an explicit owned-endpoint probe", error); return nullptr; }
+  auto verified = NativeExecution(std::move(policy), error);
+  if (!verified) return nullptr;
+  auto ready = CreateReadyTimeService(std::move(verified), std::move(readiness), std::move(probe), error);
+  if (!ready) return nullptr;
+  return CreateSystemdAuthorityTimeService(std::move(ready), std::move(authority), error);
 }
 }
