@@ -347,6 +347,7 @@ bool SystemdUnitPolicy(std::string_view unit, UnitPolicy* policy,
       !string(service, "User", &result.user) ||
       !string(service, "Group", &result.group) ||
       !string(service, "Restart", &result.restart) ||
+      !string(service, "ControlGroup", &result.control_group) ||
       !nonempty(unit_interface, "DropInPaths", "as", "s", &result.drop_ins))
     return false;
   for (const char* name : {"ExecCondition", "ExecStartPre", "ExecStartPost",

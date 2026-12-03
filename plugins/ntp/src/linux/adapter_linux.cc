@@ -72,12 +72,12 @@ class WrapperService final : public TimeService {
                                   "/run/dangd-ntp-live-chronyd",
                                   root_ + "/main.conf", true, error) ||
         !ValidateChronyProcess(before.main_pid, commands[0].executable,
-                               commands[0].arguments, {0, 0, {}}, error) ||
+                               commands[0].arguments, {0, 0, {}}, before.control_group, error) ||
         !native::SystemdUnitPolicy("dangd-ntp-live-test.service", &after,
                                    error))
       return false;
-    if (before.main_pid != after.main_pid) {
-      if (error) *error = "chrony MainPID changed during verification";
+    if (before.main_pid != after.main_pid || before.control_group != after.control_group) {
+      if (error) *error = "chrony MainPID or cgroup changed during verification";
       return false;
     }
     return ValidateChronyUnitPolicy(

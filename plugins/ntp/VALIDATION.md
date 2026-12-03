@@ -1153,3 +1153,53 @@ This completes relative user/PID namespace snapshot checking only. Initial-host
 provenance, retained process identity, mount/network/cgroup authority, endpoint
 exclusivity, semantic readback, production registration and durable recovery are
 still open. No per-plugin dangd behavior or public ABI change was introduced.
+
+## Exact systemd service-cgroup snapshots (2026-12-03)
+
+Extended the common native systemd policy snapshot with the Service interface's
+[ControlGroup property](https://www.freedesktop.org/software/systemd/man/256/org.freedesktop.systemd1.html).
+The explicit verifier passes that value with MainPID into its trusted process
+callback, then requires both values to remain unchanged in the final snapshot.
+The native inspector reads cgroup metadata from the same retained proc directory
+used for executable/argv/credentials/namespaces and rejects exit afterwards.
+The bounded pure parser supports only the kernel's
+[unified cgroup-v2 record](https://docs.kernel.org/admin-guide/cgroup-v2.html),
+not legacy/hybrid hierarchies or inferred unit-name paths.
+
+Added six parser cases covering exact membership, one optional LF, mismatched
+ancestor/descendant/other paths, legacy/hybrid/duplicate/malformed records,
+root/traversal/ambiguous policies, supported literal punctuation, length/NUL
+bounds and content-free errors. Two new portable verifier cases check a valid
+cgroup change during attestation and missing/root/noncanonical live metadata.
+Refused activity clears output; changed post-start state remains for explicit
+stop, which continues to work after membership metadata is revoked.
+
+Both scratch builds recorded above pass **34/34 selected CTest groups**, with
+`build/ntp-cgroup-results.xml` retained. The cgroup parser passes **6/6** on each
+guest and the verifier now passes **12/12**. Full local rebuild/CTest passes
+**69/69 groups**. These remain native subsets, not a full core/all-plugin suite;
+FreeBSD validates portable grammar/composition, not Linux kernel membership.
+
+Linux's three explicit native fence modes all pass. The real clock-denied daemon
+matches its manager-reported exact cgroup and refuses empty, root, descendant and
+unrelated cgroup policies. Subsequent verified activity remains true, demonstrating
+that mismatch checks do not implicitly stop or migrate it. These vary expected
+policies; no real process was migrated to exercise a race. Injected composition
+tests supply the metadata-change case. Existing namespace/credential guards,
+private-loopback readiness, wrong-port refusal, post-probe mask revocation and
+explicit stop/restart/cleanup still pass with -x and no CAP_SYS_TIME.
+
+Confirmed no remaining chronyd or test unit/alias/mask, removed the uniquely
+staged executable/directory, and observed normal timesyncd active/running/enabled
+and chrony inactive. Normal services, clocks, interfaces and Proxmox settings
+were not changed. The new production code performs only native reads, not
+cgroup writes, process migration, helper commands or automatic repair.
+
+The supported profile is exact non-root canonical ASCII cgroup-v2 membership;
+delegated descendants and legacy/hybrid layouts fail closed. The provider must
+establish compatible manager/inspector cgroup namespace views and inspector
+initial-host provenance. String snapshots do not retain kernel cgroup identity,
+prevent migration/path recreation, fence outsiders or establish endpoint
+ownership. These, semantic readback, ordinary owner registration and durable
+recovery remain open. Only external plugin/shared code changes; dangd has no
+provider-specific behavior or ABI extension.

@@ -4,6 +4,7 @@
  */
 #include "plugins/ntp/src/linux/chrony_process.h"
 #include "plugins/common/process_namespaces.h"
+#include "plugins/common/process_cgroup.h"
 
 #include <fcntl.h>
 #include <poll.h>
@@ -40,8 +41,11 @@ bool Read(int directory, const char* name, std::string* contents) {
 }  // namespace
 bool ValidateChronyProcess(std::uint32_t pid, const std::string& executable,
                            const std::vector<std::string>& arguments,
-                           const native::ProcessCredentialPolicy& credentials, std::string* error) {
+                           const native::ProcessCredentialPolicy& credentials,
+                           const std::string& expected_cgroup, std::string* error) {
   if (error) error->clear();
+  if (!native::ValidUnifiedCgroupPath(expected_cgroup))
+    return Fail("invalid expected unified cgroup policy", error);
   if (!pid) return Fail("chrony service has no live main process", error);
   Fd process{static_cast<int>(syscall(SYS_pidfd_open, pid, 0))};
   Fd directory{open(("/proc/" + std::to_string(pid)).c_str(),
@@ -77,6 +81,9 @@ bool ValidateChronyProcess(std::uint32_t pid, const std::string& executable,
   // namespaces. Network isolation is independent and intentionally not compared.
   Fd reference{open("/proc/thread-self", O_RDONLY | O_DIRECTORY | O_CLOEXEC)};
   if (!native::ValidateLinuxProcessNamespaces(directory.fd, reference.fd, error)) return false;
+  std::string cgroup;
+  if (!Read(directory.fd, "cgroup", &cgroup)) return Fail("cannot read process cgroup snapshot", error);
+  if (!native::ValidateLinuxUnifiedCgroup(cgroup, expected_cgroup, error)) return false;
   pollfd state{.fd = process.fd, .events = POLLIN, .revents = 0};
   if (poll(&state, 1, 0) != 0)
     return Fail("chrony process exited during credential observation", error);

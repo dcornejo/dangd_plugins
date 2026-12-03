@@ -234,7 +234,8 @@ only with one another. Packaging does not weaken dangd's duplicate-owner check.
   still mandatory; this is not an automatically safe production owner.
   A shared parser now checks all UID/GID slots and exact supplementary groups;
   the strict root profile requires an empty supplementary set and user/PID
-  namespace equality with the trusted inspector. All 68 local groups and 33
+  namespace equality with the trusted inspector, plus exact cgroup-v2 membership
+  matching the service manager's bracketing ControlGroup. All 69 local groups and 34
   selected groups per Linux/FreeBSD pass, with explicit Linux
   clock-denied live credential/readiness checks. Snapshot checks are not retained
   endpoint/process authority or production readiness.

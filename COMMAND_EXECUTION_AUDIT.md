@@ -165,6 +165,14 @@ groups and 33 selected groups per native OS pass; Linux's explicit root namespac
 suite passes six cases without skips, and live fence/readiness modes still pass.
 Test children alone create private namespaces; pipes release/reap them. This is
 relative snapshot evidence, not initial-host provenance or retained authority.
+Service membership follow-up reads ControlGroup through native D-Bus and a
+bounded cgroup-v2 record through the retained proc directory; it invokes no
+systemctl/ps/account helper and performs no process migration or cgroup write.
+The expected path comes from bracketing manager metadata, never unit-name string
+construction. Six parser and two composition regressions, 69 local groups and
+34 selected groups per native OS pass. All three Linux live modes retain exact
+cgroup refusal, private readiness and cleanup. Path equality is not retained
+kernel cgroup identity, compatible namespace-view provenance or endpoint fencing.
 
 - `example`: no operating-system mutation and no process creation.
 - `kea`: no process creation. Configuration, status, leases, hosts,

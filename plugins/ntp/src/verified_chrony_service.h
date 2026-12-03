@@ -43,10 +43,13 @@ bool ValidateChronyExecutionSnapshot(const ChronyExecutionPolicy&,
 struct ChronyExecutionChecks {
   std::function<bool(std::string*)> files;
   std::function<bool(ChronyExecutionSnapshot*, std::string*)> snapshot;
-  std::function<bool(std::uint32_t, std::string*)> process;
+  // Receive the exact cgroup from the bracketing manager snapshot, never a
+  // guessed path derived from the unit name or an independently cached value.
+  std::function<bool(std::uint32_t, const std::string&, std::string*)> process;
 };
-/** Preflight before active observation/start, attest process, then recheck unit
- * metadata/MainPID. Stop bypasses file/execution preflight for compensation,
+/** Preflight before active observation/start, attest process against the exact
+ * manager-reported cgroup, then require unchanged MainPID and cgroup metadata.
+ * Stop bypasses file/execution preflight for compensation,
  * relying on the supplied lifecycle's independent exact-unit safeguards.
  * Output activity is false on failure; no automatic cleanup/retry/destructor I/O.
  * Post-start failure may leave activity changed and needs explicit compensation.
@@ -60,14 +63,18 @@ std::unique_ptr<TimeService> CreateVerifiedChronyTimeService(std::unique_ptr<Tim
  * root-owned files, restricted wrapper, unit command/policy and live executable
  * inode/exact argv/four UID/GID slots/exact supplementary groups with pidfd,
  * plus user/active-PID namespace equality with the trusted inspector thread.
+ * Exact cgroup-v2 membership must match the service's bracketing ControlGroup;
+ * root, v1/hybrid and delegated descendant membership are not supported.
  * Observe/activate revalidate metadata;
  * no ordinary owner registration, implicit adoption or host-clock test occurs.
  * Process/definition checks are snapshots, not retained process authority or
  * atomic protection against privileged edits/PID replacement or later credential
  * changes. Inspector namespace provenance must be established independently;
- * namespace equality does not prove the initial host context. Mount/network
- * namespace and cgroup membership, NTP readiness and state readback are not
- * attested. Callers retain recovery and explicit shutdown obligations.
+ * namespace equality does not prove the initial host context. Manager/reader
+ * cgroup views must be compatible; path equality is not retained kernel cgroup
+ * identity or protection against migration/recreation. Mount/network namespace,
+ * NTP readiness and state readback are not attested. Callers retain recovery
+ * and explicit shutdown obligations.
  */
 std::unique_ptr<TimeService> CreateNativeVerifiedChronyTimeService(ChronyExecutionPolicy,
     SystemdTimeAuthorityPolicy, std::string* error);

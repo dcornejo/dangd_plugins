@@ -59,7 +59,7 @@ bool SystemdExecStart(std::string_view unit, std::vector<UnitCommand>* commands,
                       std::string* error);
 /** Native metadata used to reject unreviewed service execution overrides. */
 struct UnitPolicy {
-  std::string fragment_path, type, user, group, restart;
+  std::string fragment_path, type, user, group, restart, control_group;
   bool auxiliary_commands = false;
   bool drop_ins = false;
   bool environment = false;
@@ -69,7 +69,10 @@ struct UnitPolicy {
   std::uint64_t capability_bounding_set = 0;
   std::uint32_t main_pid = 0;
 };
-/** Read service policy and MainPID through native D-Bus properties. */
+/** Read service policy, MainPID and ControlGroup through native D-Bus properties.
+ * ControlGroup can be empty for an inactive service; it is not a pinned kernel
+ * cgroup identity. Callers must compare it with live membership separately.
+ */
 bool SystemdUnitPolicy(std::string_view unit, UnitPolicy* policy,
                        std::string* error);
 /** Read stable active/inactive/failed state; reject transitional states. */

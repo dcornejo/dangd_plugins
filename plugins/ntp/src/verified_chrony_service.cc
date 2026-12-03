@@ -3,6 +3,7 @@
 /** @file Snapshot execution checks without automatic takeover or recovery. */
 #include "plugins/ntp/src/verified_chrony_service.h"
 #include "plugins/ntp/src/unit_bound_time_service.h"
+#include "plugins/common/process_cgroup.h"
 #include <filesystem>
 #if defined(__linux__)
 #include "plugins/ntp/src/chrony_deployment.h"
@@ -50,8 +51,9 @@ class Verified final : public TimeService {
     ChronyExecutionSnapshot before, after;
     if (!Snapshot(&before, error)) return false;
     if (!before.unit.main_pid) return Fail("verified chrony has no live main process", error);
-    if (!checks_.process(before.unit.main_pid, error) || !Snapshot(&after, error)) return false;
-    return before.unit.main_pid == after.unit.main_pid || Fail("chrony MainPID changed during attestation", error);
+    if (!checks_.process(before.unit.main_pid, before.unit.control_group, error) || !Snapshot(&after, error)) return false;
+    if (before.unit.main_pid != after.unit.main_pid) return Fail("chrony MainPID changed during attestation", error);
+    return before.unit.control_group == after.unit.control_group || Fail("chrony service cgroup changed during attestation", error);
   }
   std::unique_ptr<TimeService> service_;
   const ChronyExecutionPolicy policy_;
@@ -78,6 +80,8 @@ bool ValidateChronyExecutionSnapshot(const ChronyExecutionPolicy& policy,
     const ChronyExecutionSnapshot& snapshot, std::string* error) {
   if (!ValidateChronyExecutionPolicy(policy, error)) return false;
   const auto& unit = snapshot.unit;
+  if (unit.main_pid && !native::ValidUnifiedCgroupPath(unit.control_group))
+    return Fail("live chrony service lacks a valid non-root cgroup", error);
   const bool time = (unit.capability_bounding_set & (std::uint64_t{1} << 25)) != 0;
   const char* type = policy.type == ChronyUnitType::kNotify ? "notify" : "exec";
   if (unit.fragment_path != policy.definition || unit.type != type ||
@@ -140,11 +144,11 @@ std::unique_ptr<TimeService> NativeExecution(ChronyExecutionPolicy policy, std::
       return native::SystemdUnitPolicy(policy.unit, &snapshot->unit, diagnostic) &&
              native::SystemdExecStart(policy.unit, &snapshot->commands, diagnostic);
     },
-    .process = [policy](std::uint32_t pid, std::string* diagnostic) {
+    .process = [policy](std::uint32_t pid, const std::string& cgroup, std::string* diagnostic) {
       // Fixed root execution profile: all UID/GID slots are zero and there are
       // no supplementary groups. A primary GID is not necessarily present in
       // /proc's Groups record; even an additional root group must be refused.
-      return ValidateChronyProcess(pid, policy.binary, ChronyExecutionArguments(policy), {0, 0, {}}, diagnostic);
+      return ValidateChronyProcess(pid, policy.binary, ChronyExecutionArguments(policy), {0, 0, {}}, cgroup, diagnostic);
     }};
   return CreateVerifiedChronyTimeService(std::move(lifecycle), std::move(policy), std::move(checks), error);
 #else

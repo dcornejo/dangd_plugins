@@ -9,6 +9,19 @@ All notable changes to the external dangd plugin collection are recorded here.
 
 ### Changed
 
+- Bound Linux chronyd process inspection to systemd's reported service cgroup:
+  shared native policy reads ControlGroup, a bounded common parser requires exact
+  single-record cgroup-v2 membership, and bracketing metadata must retain both
+  MainPID and cgroup path. Empty/root, malformed, v1/hybrid, prefix/descendant
+  and unrelated paths fail closed; explicit stop/inactive cleanup remains valid
+  after metadata revocation. Added six parser and two verifier regressions.
+  All 69 local groups and 34 selected groups per Linux/FreeBSD pass; all three
+  Linux live fence modes pass, including real-process cgroup mismatch checks
+  without migration or implicit stop. Owned resources are cleaned and normal
+  services/clocks/networks unchanged. FreeBSD validates portable grammar and
+  composition, not native cgroups. Cgroup identity retention/migration fencing,
+  initial-host provenance and endpoint ownership remain open. No dangd ABI change.
+
 - Added shared native user/active-PID namespace snapshot checks to the explicit
   Linux chronyd root profile. Compare namespace handles beneath genuine procfs,
   validate namespace kinds and require equality with the trusted inspector;

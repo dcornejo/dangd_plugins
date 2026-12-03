@@ -14,6 +14,7 @@ ChronyExecutionSnapshot Snapshot(const ChronyExecutionPolicy& policy) {
   snapshot.unit.fragment_path = policy.definition;
   snapshot.unit.type = policy.type == ChronyUnitType::kNotify ? "notify" : "exec";
   snapshot.unit.restart = "no"; snapshot.unit.no_new_privileges = true; snapshot.unit.main_pid = 42;
+  snapshot.unit.control_group = "/system.slice/owned.service";
   if (policy.clock == ChronyClockMode::kHostDiscipline) snapshot.unit.capability_bounding_set = std::uint64_t{1} << 25;
   snapshot.commands = {{policy.binary, ChronyExecutionArguments(policy), false}}; return snapshot;
 }
@@ -50,8 +51,9 @@ ChronyExecutionChecks Checks(std::shared_ptr<State> state) {
       if (!state->metadata && error) *error = "metadata unavailable";
       return state->metadata;
     },
-    .process = [state](std::uint32_t pid, std::string* error) {
+    .process = [state](std::uint32_t pid, const std::string& cgroup, std::string* error) {
       ++state->processes; EXPECT_EQ(pid, 42U);
+      EXPECT_EQ(cgroup, "/system.slice/owned.service");
       if (state->during_process) state->during_process();
       if (!state->process && error) *error = "process identity refused";
       return state->process;
@@ -161,6 +163,31 @@ TEST(VerifiedChrony, InactiveObservationStillRequiresIndependentLifecycleAuthori
   state->active = true;
   EXPECT_FALSE(service->Active(&active, &error)); EXPECT_FALSE(active); EXPECT_EQ(state->file_checks, 1U);
   EXPECT_TRUE(state->requests.empty());
+}
+TEST(VerifiedChrony, CgroupChangeDuringAttestationRefusesAndAllowsExplicitStop) {
+  auto state = std::make_shared<State>(); std::string error;
+  auto service = CreateVerifiedChronyTimeService(std::make_unique<Service>(state), Policy(), Checks(state), &error);
+  state->during_process = [raw=state.get()] { raw->snapshot.unit.control_group = "/system.slice/other.service"; };
+  EXPECT_FALSE(service->SetActive(true, &error)); EXPECT_TRUE(state->active);
+  EXPECT_EQ(error, "chrony service cgroup changed during attestation");
+  state->during_process = {};
+  state->snapshot.unit.control_group.clear();
+  bool active = true;
+  EXPECT_FALSE(service->Active(&active, &error)); EXPECT_FALSE(active);
+  EXPECT_TRUE(service->SetActive(false, &error)); EXPECT_FALSE(state->active);
+  // Inactive cleanup does not need stale live-process membership metadata.
+  EXPECT_TRUE(service->Active(&active, &error)); EXPECT_FALSE(active);
+}
+TEST(VerifiedChrony, LivePidRequiresNonRootCanonicalCgroupBeforeProcessInspection) {
+  auto state = std::make_shared<State>(); state->active = true; std::string error;
+  auto service = CreateVerifiedChronyTimeService(std::make_unique<Service>(state), Policy(), Checks(state), &error);
+  for (const auto* cgroup : {"", "/", "relative", "/system.slice/../owned.service"}) {
+    state->snapshot.unit.control_group = cgroup;
+    bool active = true;
+    EXPECT_FALSE(service->Active(&active, &error)); EXPECT_FALSE(active);
+  }
+  EXPECT_EQ(state->processes, 0U);
+  EXPECT_TRUE(service->SetActive(false, &error));
 }
 TEST(VerifiedChrony, MissingOrUnverifiedProcessCannotPublishActivityOrSuccess) {
   auto state = std::make_shared<State>(); state->active = true; std::string error;

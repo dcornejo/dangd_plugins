@@ -90,7 +90,7 @@ int main(int argc, char** argv) {
     std::string identity_error;
     if (dang::ntp::ValidateChronyProcess(
             static_cast<std::uint32_t>(getpid()), "/run/dangd-ntp-live-chronyd",
-            {"unrelated-process"}, {0, 0, {}}, &identity_error))
+            {"unrelated-process"}, {0, 0, {}}, "/system.slice/dangd-ntp-live-test.service", &identity_error))
       return 1;
     std::cout << "PASS: unrelated process identity rejected\n";
     std::ofstream out(root + "/main.conf");

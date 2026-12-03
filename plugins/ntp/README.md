@@ -158,8 +158,9 @@ scratch ancestors. Both use restricted wrapper grammar; that grammar alone does
 not deny clock privileges. Active observation/start then verifies the live
 MainPID's executable inode, exact argv and credential snapshot via the pidfd/proc
 reader. It also compares user/active-PID namespace handles with the trusted
-inspector thread, rechecks unit metadata/commands and requires an unchanged positive
-MainPID. Failed observation clears activity. Post-start refusal may leave the
+inspector thread, checks exact unified cgroup membership against the service's
+reported ControlGroup, and requires unchanged MainPID/cgroup metadata after
+inspection. Failed observation clears activity. Post-start refusal may leave the
 service active and needs explicit compensation, never implicit retry/undo.
 Stop bypasses stale execution/file checks but keeps independent canonical-unit
 identity requirements so cleanup cannot silently redirect to another unit.
@@ -169,7 +170,7 @@ require stale configuration/execution inputs to confirm an observed stop.
 
 This is snapshot attestation, not retained process authority or an atomic fence
 against privileged file/PID replacement. Inspector namespace provenance,
-mount/network namespace and cgroup membership,
+mount/network namespace and retained cgroup identity/migration fencing,
 actual clock capability behavior, production NTP readiness,
 configuration acceptance/readback and crash recovery remain separate work.
 Inspection callbacks must be bounded by deployment policy; the admission scan
@@ -289,6 +290,36 @@ unsupported-platform refusal only, not Linux namespace semantics. The three
 Linux live fence modes still pass with cleanup. This closes relative namespace
 snapshot validation, not retained process/cgroup/endpoint authority or production
 registration. Mount/network identity and semantic readback remain separate gates.
+
+### Exact service-cgroup snapshots (2026-12-03)
+
+The shared native systemd reader now supplies the Service interface's ControlGroup
+alongside MainPID. `ChronyExecutionChecks::process(pid, control_group, error)` must
+attest against that exact manager snapshot. The native process inspector reads
+the pinned proc directory's cgroup record and uses the common pure
+`ValidateLinuxUnifiedCgroup` parser. The final snapshot must preserve both the
+positive MainPID and the cgroup path. A live PID with missing/root/noncanonical
+manager metadata refuses before the process callback; inactive services may have
+an empty ControlGroup and explicit cleanup bypasses stale process metadata.
+
+The supported profile requires a single unified `0::/path` record, with at most
+one terminal LF and an exact non-root canonical ASCII path (maximum 4096 bytes).
+It rejects cgroup v1/hybrid, duplicates, unknown records, traversal, whitespace,
+escapes and ancestor/descendant/prefix matches. Delegated service subgroups and
+other cgroup naming forms are not silently accepted; they require an explicit
+future policy. Parser diagnostics never echo snapshot contents or expected paths.
+
+The manager and inspector must have compatible cgroup namespace views, established
+by the trusted provider. Equal strings do not pin a kernel cgroup ID, prevent
+process migration or path recreation, establish initial-host context, fence all
+competing processes or prove endpoint ownership. These remain snapshots.
+
+Six portable parser cases and two additional verifier cases pass, with 69 local
+groups and 34 selected groups per Linux/FreeBSD. Linux live fixtures attest the
+actual daemon's exact service cgroup and reject empty/root/descendant/unrelated
+policies without moving/stopping it. Default, real clock-denied and private-net
+readiness modes pass with cleanup. FreeBSD tests grammar/composition only, not
+native Linux cgroup behavior. No new dangd runtime dependency or ABI change.
 
 ## Retained activation authority
 
