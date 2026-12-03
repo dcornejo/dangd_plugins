@@ -58,14 +58,16 @@ std::unique_ptr<TimeService> CreateVerifiedChronyTimeService(std::unique_ptr<Tim
 /** Explicit Linux factory over canonical unit-bound lifecycle and outer retained
  * systemd admission. Construction is validation-only. Native checks verify
  * root-owned files, restricted wrapper, unit command/policy and live executable
- * inode/exact argv/four UID/GID slots/exact supplementary groups with pidfd.
+ * inode/exact argv/four UID/GID slots/exact supplementary groups with pidfd,
+ * plus user/active-PID namespace equality with the trusted inspector thread.
  * Observe/activate revalidate metadata;
  * no ordinary owner registration, implicit adoption or host-clock test occurs.
  * Process/definition checks are snapshots, not retained process authority or
  * atomic protection against privileged edits/PID replacement or later credential
- * changes. PID/user/network namespace and cgroup membership,
- * NTP readiness and state readback
- * are not attested. Callers retain recovery and explicit shutdown obligations.
+ * changes. Inspector namespace provenance must be established independently;
+ * namespace equality does not prove the initial host context. Mount/network
+ * namespace and cgroup membership, NTP readiness and state readback are not
+ * attested. Callers retain recovery and explicit shutdown obligations.
  */
 std::unique_ptr<TimeService> CreateNativeVerifiedChronyTimeService(ChronyExecutionPolicy,
     SystemdTimeAuthorityPolicy, std::string* error);

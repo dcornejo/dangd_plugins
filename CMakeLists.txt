@@ -311,7 +311,7 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Linux" OR CMAKE_SYSTEM_NAME STREQUAL "FreeBSD")
     pkg_check_modules(DANG_SYSTEMD REQUIRED IMPORTED_TARGET libsystemd)
     target_sources(dangd_ntp_plugin PRIVATE plugins/common/systemd_unit.cc)
     target_sources(dangd_ntp_plugin PRIVATE plugins/ntp/src/linux/chrony_process.cc
-      plugins/common/process_credentials.cc)
+      plugins/common/process_credentials.cc plugins/common/process_namespaces.cc)
     target_link_libraries(dangd_ntp_plugin PRIVATE PkgConfig::DANG_SYSTEMD)
     set(DANG_SYSTEM_PLATFORM_LIBRARIES PkgConfig::DANG_SYSTEMD)
     find_library(DANG_CRYPT_LIBRARY crypt REQUIRED)
@@ -715,7 +715,7 @@ if(BUILD_TESTING)
     target_sources(ntp_verified_chrony_test PRIVATE plugins/common/systemd_unit.cc
       plugins/common/trusted_path.cc plugins/ntp/src/chrony_deployment.cc
       plugins/ntp/src/chrony_preflight.cc plugins/ntp/src/linux/chrony_process.cc
-      plugins/common/process_credentials.cc)
+      plugins/common/process_credentials.cc plugins/common/process_namespaces.cc)
     target_link_libraries(ntp_verified_chrony_test PRIVATE PkgConfig::DANG_SYSTEMD)
   endif()
   add_test(NAME rfc9249_verified_chrony_execution COMMAND ntp_verified_chrony_test)
@@ -725,6 +725,12 @@ if(BUILD_TESTING)
   target_link_libraries(process_credentials_test PRIVATE GTest::gtest_main)
   target_compile_options(process_credentials_test PRIVATE -Wall -Wextra -Wpedantic -Wconversion -Wshadow)
   add_test(NAME native_process_credential_snapshot COMMAND process_credentials_test)
+  add_executable(process_namespaces_test tests/process_namespaces_test.cc plugins/common/process_namespaces.cc)
+  target_compile_features(process_namespaces_test PRIVATE cxx_std_20)
+  target_include_directories(process_namespaces_test PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
+  target_link_libraries(process_namespaces_test PRIVATE GTest::gtest_main)
+  target_compile_options(process_namespaces_test PRIVATE -Wall -Wextra -Wpedantic -Wconversion -Wshadow)
+  add_test(NAME native_process_namespace_snapshot COMMAND process_namespaces_test)
   add_executable(resource_lease_test tests/resource_lease_test.cc
     plugins/common/resource_lease.cc plugins/common/trusted_path.cc)
   target_compile_features(resource_lease_test PRIVATE cxx_std_20)
@@ -810,7 +816,7 @@ if(BUILD_TESTING)
       plugins/ntp/src/unit_bound_time_service.cc
       plugins/ntp/src/verified_chrony_service.cc plugins/common/trusted_path.cc
       plugins/ntp/src/chrony_deployment.cc plugins/ntp/src/chrony_preflight.cc
-      plugins/ntp/src/linux/chrony_process.cc plugins/common/process_credentials.cc
+      plugins/ntp/src/linux/chrony_process.cc plugins/common/process_credentials.cc plugins/common/process_namespaces.cc
       plugins/ntp/src/authority_time_service.cc
       plugins/ntp/src/ready_time_service.cc plugins/ntp/src/ntp_readiness.cc)
     target_compile_features(systemd_fence_native_test PRIVATE cxx_std_20)
@@ -827,7 +833,7 @@ if(BUILD_TESTING)
       -Wall -Wextra -Wpedantic -Wconversion -Wshadow)
     # Explicit privileged execution only; default CTest never mutates services.
     add_executable(ntp_plugin_native_test tests/ntp_plugin_native_test.cc plugins/common/systemd_unit.cc
-      plugins/ntp/src/linux/chrony_process.cc plugins/common/process_credentials.cc)
+      plugins/ntp/src/linux/chrony_process.cc plugins/common/process_credentials.cc plugins/common/process_namespaces.cc)
     target_compile_features(ntp_plugin_native_test PRIVATE cxx_std_20)
     target_include_directories(ntp_plugin_native_test PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}" "${DANGD_INCLUDE_DIR}")
     target_link_libraries(ntp_plugin_native_test PRIVATE PkgConfig::DANG_SYSTEMD "${CMAKE_DL_LIBS}")
@@ -851,7 +857,7 @@ if(BUILD_TESTING)
   if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
     target_sources(ntp_adapter_test PRIVATE plugins/common/systemd_unit.cc)
     target_sources(ntp_adapter_test PRIVATE plugins/ntp/src/linux/chrony_process.cc
-      plugins/common/process_credentials.cc)
+      plugins/common/process_credentials.cc plugins/common/process_namespaces.cc)
     target_link_libraries(ntp_adapter_test PRIVATE PkgConfig::DANG_SYSTEMD)
   endif()
   target_compile_options(ntp_adapter_test PRIVATE

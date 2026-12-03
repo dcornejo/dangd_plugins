@@ -158,6 +158,13 @@ It never invokes id/getent/ps or an account lookup helper. Seven portable cases,
 Explicit Linux live tests attest UID/GID 0 with no supplementary groups and
 reject wrong UID/GID or nonempty group policies. All operations remain native
 reads; no shell-based identity lookup or dangd provider awareness was added.
+Namespace follow-up uses only openat/fstat/fstatfs/ioctl to compare genuine
+procfs user/active-PID namespace handles with the trusted inspector. No production
+setns/unshare, process creation or nsenter/readlink command is used. All 68 local
+groups and 33 selected groups per native OS pass; Linux's explicit root namespace
+suite passes six cases without skips, and live fence/readiness modes still pass.
+Test children alone create private namespaces; pipes release/reap them. This is
+relative snapshot evidence, not initial-host provenance or retained authority.
 
 - `example`: no operating-system mutation and no process creation.
 - `kea`: no process creation. Configuration, status, leases, hosts,

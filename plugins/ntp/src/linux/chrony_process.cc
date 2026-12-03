@@ -3,6 +3,7 @@
 /** @file Read-only, pidfd-pinned identity checks for the live chronyd process.
  */
 #include "plugins/ntp/src/linux/chrony_process.h"
+#include "plugins/common/process_namespaces.h"
 
 #include <fcntl.h>
 #include <poll.h>
@@ -72,6 +73,10 @@ bool ValidateChronyProcess(std::uint32_t pid, const std::string& executable,
     return Fail("chrony running argv does not match the dedicated invocation",
                 error);
   if (!native::ValidateLinuxProcCredentials(status, credentials, error)) return false;
+  // This explicit deployment profile shares the trusted inspector's user/PID
+  // namespaces. Network isolation is independent and intentionally not compared.
+  Fd reference{open("/proc/thread-self", O_RDONLY | O_DIRECTORY | O_CLOEXEC)};
+  if (!native::ValidateLinuxProcessNamespaces(directory.fd, reference.fd, error)) return false;
   pollfd state{.fd = process.fd, .events = POLLIN, .revents = 0};
   if (poll(&state, 1, 0) != 0)
     return Fail("chrony process exited during credential observation", error);

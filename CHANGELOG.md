@@ -9,6 +9,18 @@ All notable changes to the external dangd plugin collection are recorded here.
 
 ### Changed
 
+- Added shared native user/active-PID namespace snapshot checks to the explicit
+  Linux chronyd root profile. Compare namespace handles beneath genuine procfs,
+  validate namespace kinds and require equality with the trusted inspector;
+  unavailable or mismatched metadata refuses without shell/account lookups.
+  All 68 local groups and 33 selected groups per Linux/FreeBSD pass. Linux's
+  explicit root suite passes six namespace cases without skips, including actual
+  isolated user/PID children; default, real clock-denied chronyd and private-net
+  readiness modes still pass with owned-resource cleanup. FreeBSD/macOS verify
+  unsupported-platform refusal. Inspector host provenance, retained identity,
+  mount/network/cgroup authority and endpoint exclusivity remain independent.
+  No dangd runtime or plugin ABI change.
+
 - Added a shared bounded Linux proc-status credential validator and wired the
   chronyd process inspector to exact real/effective/saved/filesystem UID/GID
   checks plus exact supplementary membership. The explicit root profile expects

@@ -157,7 +157,8 @@ Host mode forbids temporary ancestors; denied-clock mode permits explicit test
 scratch ancestors. Both use restricted wrapper grammar; that grammar alone does
 not deny clock privileges. Active observation/start then verifies the live
 MainPID's executable inode, exact argv and credential snapshot via the pidfd/proc
-reader, rechecks unit metadata/commands and requires an unchanged positive
+reader. It also compares user/active-PID namespace handles with the trusted
+inspector thread, rechecks unit metadata/commands and requires an unchanged positive
 MainPID. Failed observation clears activity. Post-start refusal may leave the
 service active and needs explicit compensation, never implicit retry/undo.
 Stop bypasses stale execution/file checks but keeps independent canonical-unit
@@ -167,7 +168,8 @@ they never pretend unknown/transitional activity is inactive, but no longer
 require stale configuration/execution inputs to confirm an observed stop.
 
 This is snapshot attestation, not retained process authority or an atomic fence
-against privileged file/PID replacement. PID-namespace/cgroup membership,
+against privileged file/PID replacement. Inspector namespace provenance,
+mount/network namespace and cgroup membership,
 actual clock capability behavior, production NTP readiness,
 configuration acceptance/readback and crash recovery remain separate work.
 Inspection callbacks must be bounded by deployment policy; the admission scan
@@ -263,6 +265,30 @@ These remain snapshots: credential changes/re-exec after inspection, retained
 process identity, PID/user/network namespace and cgroup authority, exclusive
 endpoint ownership and normal registration are separate gates. Do not promote
 this change to a production-readiness claim.
+
+### User/PID namespace snapshots (2026-12-03)
+
+The shared `ValidateLinuxProcessNamespaces` helper compares open user and active
+PID namespace handles beneath genuine procfs process directories. It verifies
+namespace kinds through `NS_GET_NSTYPE` and compares device/inode identity,
+without parsing link text or invoking nsenter/readlink commands. Wrong descriptor
+types, missing metadata and either mismatch fail closed. Borrowed descriptors
+are not closed; temporary namespace handles are released on every path.
+
+The explicit native Linux root profile now requires equality with the inspecting
+thread's namespaces, in addition to its credential checks. The trusted provider
+must establish the inspector's intended host context; matching two processes in
+an arbitrary container is not host provenance. `ns/pid` is used rather than
+`pid_for_children`, which may describe a future child's namespace. Private network
+namespaces remain independent, so clock-denied loopback readiness still works.
+
+All 68 local groups and 33 selected groups per Linux/FreeBSD pass. The explicit
+Linux root run passes all six namespace cases without skips, including actual
+different-user and different-active-PID child namespaces. FreeBSD/macOS verify
+unsupported-platform refusal only, not Linux namespace semantics. The three
+Linux live fence modes still pass with cleanup. This closes relative namespace
+snapshot validation, not retained process/cgroup/endpoint authority or production
+registration. Mount/network identity and semantic readback remain separate gates.
 
 ## Retained activation authority
 

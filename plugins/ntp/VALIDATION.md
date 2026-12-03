@@ -1109,3 +1109,47 @@ production owner registration or durable recovery. Snapshot checks cannot preven
 credential changes or re-exec after inspection. The FreeBSD parser run verifies
 portable Linux-status grammar, not Linux proc behavior on FreeBSD. No per-plugin
 awareness or non-contract runtime dependency was added to dangd.
+
+## User/PID namespace snapshots (2026-12-03)
+
+Extended the explicit Linux root profile with a shared native helper requiring
+user and active-PID namespace equality with the trusted inspector thread.
+Genuine procfs directory checks and namespace-kind ioctls refuse ordinary files,
+incorrect directory types, unavailable metadata and mismatches. Namespace handle
+device/inode comparison follows the [Linux namespace documentation](https://www.man7.org/linux/man-pages/man7/namespaces.7.html).
+The code deliberately reads `ns/pid`, not the future-child namespace handle.
+It neither changes namespace nor launches commands; inspector host-context
+provenance remains a separate provider obligation.
+
+Reused the two isolated scratch trees above, copying changed/new source files
+with guest-local extraction times. Rebuilt all Linux consumers of the inspector,
+the NTP module/test-owner module, and the new namespace suite; built the portable
+namespace refusal path on FreeBSD. Final selected CTest runs pass **33/33 on each
+guest**, with XML reports at `build/ntp-namespace-results.xml`. Full local rebuild
+and all **68/68 CTest groups** pass. These remain focused native subsets, not
+full dangd/core/all-plugin native results.
+
+Linux's explicit root `process_namespaces_test` passes **6/6 without skips**:
+invalid/ordinary descriptor refusal, self equality and cleared errors, proc-root/
+ordinary-directory refusal, a matching live child, a genuinely different user
+namespace, and a grandchild with a different active PID namespace. Only child
+processes call unshare; pipe EOF releases them and their parent reaps them on
+test completion/assertion/skip. Ordinary unprivileged CTest may skip creation of
+private namespaces when kernel policy denies it; the explicit root run supplies
+the positive isolated-child evidence. FreeBSD and macOS run two fail-closed
+tests, not Linux namespace emulation.
+
+Restaged only the previously extracted Debian chronyd executable into a unique
+root-owned `/usr/local/libexec` directory. All three explicit Linux fence modes
+pass again: default harmless lifecycle, clock-denied real chronyd, and isolated
+private-network readiness/revocation/cleanup. Wrong UID/GID/nonempty group
+policies still refuse. This confirms namespace checks do not accidentally
+require the daemon to share the inspector's network namespace. Confirmed no
+remaining chronyd or test unit/alias/mask, then removed only the staged executable
+and directory. Normal timesyncd remains active/running/enabled; chrony remains
+inactive. No normal service, clock, management/LAN interface or Proxmox change.
+
+This completes relative user/PID namespace snapshot checking only. Initial-host
+provenance, retained process identity, mount/network/cgroup authority, endpoint
+exclusivity, semantic readback, production registration and durable recovery are
+still open. No per-plugin dangd behavior or public ABI change was introduced.
