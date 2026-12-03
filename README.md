@@ -232,6 +232,11 @@ only with one another. Packaging does not weaken dangd's duplicate-owner check.
   valid reply is rejected; stop confirmation remains possible after wrapper
   revocation. Caller-supplied endpoint authority and normal registration are
   still mandatory; this is not an automatically safe production owner.
+  A shared parser now checks all UID/GID slots and exact supplementary groups;
+  the strict root profile requires an empty supplementary set. All 67 local
+  groups and 32 selected groups per Linux/FreeBSD pass, with explicit Linux
+  clock-denied live credential/readiness checks. Snapshot checks are not retained
+  endpoint/process authority or production readiness.
 
 - `ntp` has a pinned, schema-validated RFC 9249
   `ietf-ntp@2022-07-05` foundation, a side-effect-free configuration parser and

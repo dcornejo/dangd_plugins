@@ -299,7 +299,7 @@ int main(int argc, char** argv) {
       error.find("execution/clock policy") == std::string::npos ||
       !bound->Active(&bound_active, &error) || bound_active) return 1;
   if (dang::ntp::ValidateChronyProcess(static_cast<std::uint32_t>(getpid()),
-      "/usr/bin/true", {"wrong-argv"}, 0, &error)) return 1;
+      "/usr/bin/true", {"wrong-argv"}, {0, 0, {}}, &error)) return 1;
   std::cout << "PASS: verified chrony refuses non-chrony unit policy before start and unrelated process identity\n";
   if (!bound->SetActive(true, &error) || !bound->Active(&bound_active, &error) || !bound_active) {
     std::cerr << "unit-bound lifecycle: " << error << '\n'; return 1;
@@ -339,8 +339,28 @@ int main(int argc, char** argv) {
     bool live_active = true;
     if (!live || !live->Active(&live_active, &error) || live_active ||
         !live->SetActive(true, &error) || !live->Active(&live_active, &error) || !live_active) {
-      std::cerr << "clock-denied chrony lifecycle: " << error << '\n'; return 1;
+      std::cerr << "clock-denied chrony lifecycle: " << error << '\n';
+      // Test-only failure detail, restricted to numeric kernel credential records.
+      // Never dump argv, environment or the complete status snapshot.
+      dang::native::UnitPolicy failed;
+      if (dang::native::SystemdUnitPolicy(test.owned, &failed, nullptr) && failed.main_pid) {
+        std::ifstream status("/proc/" + std::to_string(failed.main_pid) + "/status");
+        std::string line;
+        while (std::getline(status, line))
+          if (line.starts_with("Uid:") || line.starts_with("Gid:") || line.starts_with("Groups:"))
+            std::cerr << line << '\n';
+      }
+      return 1;
     }
+    dang::native::UnitPolicy credentials;
+    if (!dang::native::SystemdUnitPolicy(test.owned, &credentials, &error)) return 1;
+    const auto arguments = dang::ntp::ChronyExecutionArguments(execution);
+    if (!dang::ntp::ValidateChronyProcess(credentials.main_pid, live_binary, arguments, {0, 0, {}}, &error) ||
+        dang::ntp::ValidateChronyProcess(credentials.main_pid, live_binary, arguments, {1, 0, {}}, &error) ||
+        dang::ntp::ValidateChronyProcess(credentials.main_pid, live_binary, arguments, {0, 1, {}}, &error) ||
+        dang::ntp::ValidateChronyProcess(credentials.main_pid, live_binary, arguments, {0, 0, {0}}, &error) ||
+        dang::ntp::ValidateChronyProcess(credentials.main_pid, live_binary, arguments, {0, 0, {0, 1}}, &error)) return 1;
+    std::cout << "PASS: real chronyd UID/GID and empty supplementary set attested; wrong UID/GID and nonempty group policies refuse\n";
     if (!readiness) {
       dang::ntp::NtpReadiness refused{0, 8, true};
       if (ProbePrivateNetwork(test.owned, "127.0.0.1", 123, std::chrono::milliseconds(100),

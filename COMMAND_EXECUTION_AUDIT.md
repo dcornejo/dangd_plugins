@@ -151,6 +151,13 @@ retained endpoint authority. Native tests remove only the disposable mask after
 a valid NTP reply, exercise refusal and explicit stop, then restore it for a
 successful restart. Inactive cleanup keeps canonical-unit checks without stale
 configuration preflight. No normal service or host-clock mutation is introduced.
+Credential hardening adds only a bounded shared parser to the existing
+pidfd/proc read path, checking four UID/GID slots and exact supplementary groups.
+It never invokes id/getent/ps or an account lookup helper. Seven portable cases,
+67 local groups and 32 selected groups per Linux/FreeBSD pass (2026-12-03).
+Explicit Linux live tests attest UID/GID 0 with no supplementary groups and
+reject wrong UID/GID or nonempty group policies. All operations remain native
+reads; no shell-based identity lookup or dangd provider awareness was added.
 
 - `example`: no operating-system mutation and no process creation.
 - `kea`: no process creation. Configuration, status, leases, hosts,

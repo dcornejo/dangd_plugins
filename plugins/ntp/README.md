@@ -156,7 +156,7 @@ definition trust and the restricted deployment-local wrapper/managed file tree.
 Host mode forbids temporary ancestors; denied-clock mode permits explicit test
 scratch ancestors. Both use restricted wrapper grammar; that grammar alone does
 not deny clock privileges. Active observation/start then verifies the live
-MainPID's executable inode, exact argv and four UIDs via the existing pidfd/proc
+MainPID's executable inode, exact argv and credential snapshot via the pidfd/proc
 reader, rechecks unit metadata/commands and requires an unchanged positive
 MainPID. Failed observation clears activity. Post-start refusal may leave the
 service active and needs explicit compensation, never implicit retry/undo.
@@ -167,8 +167,8 @@ they never pretend unknown/transitional activity is inactive, but no longer
 require stale configuration/execution inputs to confirm an observed stop.
 
 This is snapshot attestation, not retained process authority or an atomic fence
-against privileged file/PID replacement. Live GIDs/supplementary groups, PID-
-namespace/cgroup membership, actual clock capability behavior, NTP readiness,
+against privileged file/PID replacement. PID-namespace/cgroup membership,
+actual clock capability behavior, production NTP readiness,
 configuration acceptance/readback and crash recovery remain separate work.
 Inspection callbacks must be bounded by deployment policy; the admission scan
 budget does not preempt arbitrary callbacks or cover all execution/job calls.
@@ -237,6 +237,32 @@ cases pass per OS. The isolated native fixture proves mask loss after an actual
 reply refuses success, stop after revocation works, restored admission permits
 restart, and tampered-wrapper stop/inactive confirmation succeeds. No successful
 host discipline or production-readiness claim follows.
+
+### Credential hardening validated natively (2026-12-03)
+
+The shared `ValidateLinuxProcCredentials` helper requires exactly one Uid, Gid
+and Groups record in a bounded Linux proc-status snapshot. All four UID/GID
+slots must match explicit numeric policy; supplementary groups must match an
+exact set, including the empty set when explicitly selected. Observed ordering
+is normalized; duplicates, signed/overflow/malformed fields, missing records,
+oversized snapshots and noncanonical expected sets refuse without echoing data.
+It performs no process, account-database or operating-system I/O.
+
+The native chronyd inspector is wired to this helper. The strict root profile
+uses UID/GID 0 and no supplementary groups, not inherited arbitrary privileges.
+The Linux-only fixture now checks positive live credentials and refusal of wrong
+UID/GID and nonempty supplementary policies. The first live run correctly
+refused the staged {0} expectation: primary GID 0 does not imply a supplementary
+Groups entry. The corrected exact-empty profile and a dedicated regression now
+pass. Seven grammar cases, all 67 local groups and 32 selected groups per Linux/
+FreeBSD pass. Linux also passes actual clock-denied chronyd execution and private
+network readiness/failure/cleanup checks; FreeBSD reruns the parser portably, not
+Linux proc inspection. See VALIDATION.md for the exact scope and cleanup.
+
+These remain snapshots: credential changes/re-exec after inspection, retained
+process identity, PID/user/network namespace and cgroup authority, exclusive
+endpoint ownership and normal registration are separate gates. Do not promote
+this change to a production-readiness claim.
 
 ## Retained activation authority
 

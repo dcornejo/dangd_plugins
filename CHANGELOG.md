@@ -9,6 +9,21 @@ All notable changes to the external dangd plugin collection are recorded here.
 
 ### Changed
 
+- Added a shared bounded Linux proc-status credential validator and wired the
+  chronyd process inspector to exact real/effective/saved/filesystem UID/GID
+  checks plus exact supplementary membership. The explicit root profile expects
+  UID/GID 0 and an exactly empty supplementary set, not a wildcard. Native
+  testing on 2026-12-03 caught and corrected the staged assumption that the
+  primary GID must also appear in Groups. Added a seventh parser regression.
+  All 67 local CTest groups and 32 selected groups on each Linux/FreeBSD pass.
+  Linux's explicit default, real clock-denied chronyd and private-network
+  readiness runs pass, including wrong UID/GID/nonempty policy refusal. FreeBSD
+  clock-denied launch and real private-VNET ntpd rollback/recovery checks pass;
+  all owned daemons, jails, masks, units and staged executables are cleaned.
+  Earlier access blocks and bounded sanitizer evidence are retained in the
+  validation log. These are snapshots, not retained process/cgroup/namespace/
+  endpoint ownership or production readiness. No dangd runtime/ABI change.
+
 - Added owning readiness composition and an explicit native ready-chrony
   factory: retained systemd admission now surrounds verified execution, the
   required caller-owned endpoint probe and final active observation. Inactive

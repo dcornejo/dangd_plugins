@@ -950,6 +950,65 @@ configuration readback, external synchronization, ordinary owner registration,
 FreeBSD service fencing or durable recovery. Probe/admission/lifecycle bounds
 remain separate. No core runtime or ABI change.
 
+## Credential hardening: local-only checkpoint (2026-11-13)
+
+Full local build and 67/67 CTest groups pass, including six new shared parser
+cases for exact four-slot UID/GID identity, unordered-but-exact supplementary
+membership, missing/duplicate records, field counts, signed/overflow/trailing
+tokens, bounded snapshots/group sets, empty expected sets and diagnostic hygiene.
+The common helper is portable and performs no native I/O. The Linux process
+inspector and root execution profile now call it; the opt-in real-daemon fixture
+includes primary/supplementary mismatch cases, but those native edits have not
+yet been compiled or run on Linux. No fresh FreeBSD rerun is claimed either.
+
+Lab access stopped at Proxmox SSH verification. The user independently confirmed
+the offered ED25519 host-key fingerprint; that public key was added only to the
+workspace-private lab known-hosts file and strict checking retained. Root login
+then failed with Permission denied (publickey,password). The available agent key
+is loaded, but server authorization needs restoring. No host-key bypass, global
+SSH change, remote file transfer, package installation or daemon activity took
+place. Native validation and commit of the integration are pending restored
+access; previous live evidence must not be reused as proof for these edits.
+
+## Connectivity recheck (2026-11-19)
+
+Rebuilt locally and reran all 67 CTest groups successfully. Native credential
+integration remains unvalidated and uncommitted. Both pve and the documented
+pve.dogwood.com hostname fail local DNS resolution; pinned-key SSH to the
+recorded 192.168.230.64 address times out on port 22. Retrying outside the sandbox
+produces the same failures. No new SSH authentication result is available because
+the current attempts do not reach that stage; the earlier root-key rejection
+must be rechecked after connectivity returns. The SSH Manager connector has no
+configured servers, so it offers no alternate configured route. No remote tests,
+transfers, services, clocks, network settings or trust records were changed.
+Restore the lab network/VPN route or confirm an updated Proxmox address before
+resuming Linux/FreeBSD validation. Strict pinned-key checks remain required.
+
+## Local sanitizer and access recheck (2026-11-24)
+
+Proxmox is reachable again through the pinned host key, but root SSH rejects the
+loaded client key with Permission denied (publickey,password). The SSH Manager
+connector still has no configured servers. No guest transfer, test or remote
+mutation occurred. Native integration remains uncommitted pending Linux/FreeBSD
+validation; current root supplementary-group expectations still need live proof.
+
+The local full build succeeded, but the first CTest run passed only 66/67 groups:
+dangd startup aborted in dyld because its existing Homebrew libssh.4.dylib was
+missing. Restored the libssh 0.12.2_1 dependency without changing source or
+disabling SSH support. The subsequent complete CTest run passes 67/67 groups.
+
+A standalone scratch harness also ran 20,000 deterministic credential mutations
+under AddressSanitizer and UndefinedBehaviorSanitizer with no findings. It checks
+success/error consistency and, for accepted snapshots, rejection after duplicate
+Uid insertion or mismatched primary/supplementary policy. Inputs include valid
+root records, duplicates, arbitrary byte edits and oversize snapshots. The
+harness/build are retained in /tmp/dang-credential-sanitize-JKdtLS for inspection.
+This bounded run is not exhaustive or native-process evidence. An initial
+libFuzzer link attempt failed because the current Xcode toolchain lacks its
+fuzzer archive; the successful fallback uses deterministic mutations, not a
+libFuzzer coverage-guided campaign. No clock, normal service or network setting
+changed. Lab SSH authorization is still required to complete native validation.
+
 ## Infrastructure boundary
 
 
@@ -974,3 +1033,79 @@ start are recorded separately above. No force reset, Proxmox reboot or storage
 setting change was performed. Linux tests subsequently finished successfully.
 Scratch sources/binaries remain for inspection/retest. Native FreeBSD daemon
 syntax, activation, rollback and operational readback remain unvalidated.
+
+## Credential integration: native validation completed (2026-12-03)
+
+After approved lab access repairs, strict pinned-key SSH and passwordless sudo
+work on Linux 6101 and FreeBSD 6201. Copied the current tracked and new parser
+sources into fresh user-owned scratch trees, without modifying existing guest
+checkouts. Guest-local extraction times avoid the old FreeBSD regeneration
+loop; no clock adjustment was made. Scratch locations retained for inspection:
+
+- Linux: `/tmp/dang-native-20261203-MArnvp` (Debian kernel
+  `6.12.111+deb13-amd64`, GCC 14.2.0, GoogleTest 1.15.0).
+- FreeBSD: `/tmp/dang-native-20261203-kMICEs` (16-CURRENT, Clang 21.1.8,
+  GoogleTest 1.16.0). This is the existing guest, not the refreshed template.
+
+Configured CMake/Ninja with testing enabled and a copied current plugin API
+header. Built the NTP module, test owner fixture and relevant native/portable
+executables with the project's strict warning flags. The selected CTest run is:
+
+```sh
+ctest --output-on-failure --output-junit ntp-results.xml \
+  -R '^(rfc9249_|native_process_|native_persistent_service_fence_policy)'
+```
+
+Final results: **32/32 groups per guest**, including **7/7 credential parser
+cases**. Reports remain in each scratch `build/ntp-results.xml`. The complete
+local macOS rebuild/rerun passes **67/67 groups**. These native subsets do not
+include a fresh dangd startup/core suite or all other plugins.
+
+### Live failure found and corrected
+
+The first real Linux chronyd run refused the staged supplementary set `{0}`.
+Test-only failure diagnostics showed all four UID/GID slots equal to zero and
+an empty `Groups:` record. Primary GID 0 does not imply supplementary membership.
+Corrected both native call sites to require the exactly empty set, not to ignore
+group checks or accept either profile. Added a portable root-specific regression
+proving that empty succeeds only for empty policy and `{0}`/`{1}` are refused.
+Failure diagnostics print only kernel UID/GID/Groups records, not argv, environment
+or the complete proc snapshot; production parser errors remain content-free.
+
+Downloaded/extracted Debian chrony 4.6.1-3+deb13u2 without installing its package
+or service scripts. Staged only its executable in a unique root-owned directory
+under `/usr/local/libexec`. The explicit `systemd_fence_native_test` passes in
+all three modes: default harmless fixture, `--chronyd`, and
+`--chronyd-readiness`. Live checks verify the exact UID/GID/empty-group profile
+and refuse wrong UID, wrong GID and nonempty expected group policies. These are
+policy-mismatch checks against the real process, not deliberate live privilege
+mutation. Existing persistent-mask, canonical-unit, wrapper-tampering, wrong-port,
+post-probe admission revocation, explicit stop and restart checks also pass.
+Readiness serves only stratum-8 loopback replies inside a distinct private
+network namespace, with `-x`, no CAP_SYS_TIME and no upstream sources.
+
+All fixture-owned units, aliases, masks and daemon files were removed; no
+chronyd remains. Removed the staged executable/directory after confirming cleanup.
+Normal systemd-timesyncd remains active/running/enabled and chrony remains inactive.
+No normal time-service configuration, host clock, LAN/management interface or
+Proxmox configuration was changed by this validation.
+
+### FreeBSD native safety reruns
+
+The explicit clock-jail launch harness passes jailed-state attestation and
+refusal of either clock grant before fork, then stops/reaps its harmless child
+and removes its owned jail. The real base ntpd private-VNET harness also passes
+UDP ownership/forged-PID refusal, stop/install/start, rollback, post-start
+readiness compensation, failed-recovery retry, configuration removal/restore,
+ordered adapter actions, persistent context recovery and dependency lifetime.
+Owned daemon/helper processes are stopped/reaped and the VNET jail is removed;
+final `jls -n` is empty. Normal ntpd was not running before the test and was not
+started as a host service. No management NIC is attached to the test VNET.
+
+This closes the pending credential-integration validation checkpoint. It does
+not establish retained/exclusive process, namespace, cgroup or UDP endpoint
+authority, semantic configuration readback, external synchronization, ordinary
+production owner registration or durable recovery. Snapshot checks cannot prevent
+credential changes or re-exec after inspection. The FreeBSD parser run verifies
+portable Linux-status grammar, not Linux proc behavior on FreeBSD. No per-plugin
+awareness or non-contract runtime dependency was added to dangd.

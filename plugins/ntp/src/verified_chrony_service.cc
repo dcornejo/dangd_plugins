@@ -141,7 +141,10 @@ std::unique_ptr<TimeService> NativeExecution(ChronyExecutionPolicy policy, std::
              native::SystemdExecStart(policy.unit, &snapshot->commands, diagnostic);
     },
     .process = [policy](std::uint32_t pid, std::string* diagnostic) {
-      return ValidateChronyProcess(pid, policy.binary, ChronyExecutionArguments(policy), 0, diagnostic);
+      // Fixed root execution profile: all UID/GID slots are zero and there are
+      // no supplementary groups. A primary GID is not necessarily present in
+      // /proc's Groups record; even an additional root group must be refused.
+      return ValidateChronyProcess(pid, policy.binary, ChronyExecutionArguments(policy), {0, 0, {}}, diagnostic);
     }};
   return CreateVerifiedChronyTimeService(std::move(lifecycle), std::move(policy), std::move(checks), error);
 #else

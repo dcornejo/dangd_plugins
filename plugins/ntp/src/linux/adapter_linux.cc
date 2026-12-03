@@ -72,7 +72,7 @@ class WrapperService final : public TimeService {
                                   "/run/dangd-ntp-live-chronyd",
                                   root_ + "/main.conf", true, error) ||
         !ValidateChronyProcess(before.main_pid, commands[0].executable,
-                               commands[0].arguments, geteuid(), error) ||
+                               commands[0].arguments, {0, 0, {}}, error) ||
         !native::SystemdUnitPolicy("dangd-ntp-live-test.service", &after,
                                    error))
       return false;

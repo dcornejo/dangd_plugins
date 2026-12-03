@@ -11,7 +11,6 @@
 #include <unistd.h>
 
 #include <cerrno>
-#include <sstream>
 namespace dang::ntp {
 namespace {
 struct Fd {
@@ -40,7 +39,8 @@ bool Read(int directory, const char* name, std::string* contents) {
 }  // namespace
 bool ValidateChronyProcess(std::uint32_t pid, const std::string& executable,
                            const std::vector<std::string>& arguments,
-                           uid_t owner, std::string* error) {
+                           const native::ProcessCredentialPolicy& credentials, std::string* error) {
+  if (error) error->clear();
   if (!pid) return Fail("chrony service has no live main process", error);
   Fd process{static_cast<int>(syscall(SYS_pidfd_open, pid, 0))};
   Fd directory{open(("/proc/" + std::to_string(pid)).c_str(),
@@ -71,21 +71,10 @@ bool ValidateChronyProcess(std::uint32_t pid, const std::string& executable,
   if (observed != arguments)
     return Fail("chrony running argv does not match the dedicated invocation",
                 error);
-  bool matching_uid = false;
-  std::istringstream lines(status);
-  std::string line;
-  while (std::getline(lines, line)) {
-    if (!line.starts_with("Uid:")) continue;
-    std::istringstream values(line.substr(4));
-    unsigned long real, effective, saved, filesystem;
-    matching_uid =
-        static_cast<bool>(values >> real >> effective >> saved >> filesystem) &&
-        real == owner && effective == owner && saved == owner &&
-        filesystem == owner;
-  }
+  if (!native::ValidateLinuxProcCredentials(status, credentials, error)) return false;
   pollfd state{.fd = process.fd, .events = POLLIN, .revents = 0};
-  if (!matching_uid || poll(&state, 1, 0) != 0)
-    return Fail("chrony process exited or has unexpected credentials", error);
+  if (poll(&state, 1, 0) != 0)
+    return Fail("chrony process exited during credential observation", error);
   return true;
 }
 }  // namespace dang::ntp
