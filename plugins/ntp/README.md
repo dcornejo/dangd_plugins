@@ -163,13 +163,16 @@ reported ControlGroup, and requires unchanged MainPID/cgroup metadata after
 inspection. Failed observation clears activity. Post-start refusal may leave the
 service active and needs explicit compensation, never implicit retry/undo.
 Stop bypasses stale execution/file checks but keeps independent canonical-unit
-identity requirements so cleanup cannot silently redirect to another unit.
-Inactive observations likewise use only that independent canonical lifecycle;
+identity and retained-process exit requirements so cleanup cannot silently
+redirect to another unit or discard a live original process.
+Inactive observations likewise use that independent canonical lifecycle and,
+when a process token exists, require exit of the original retained process;
 they never pretend unknown/transitional activity is inactive, but no longer
 require stale configuration/execution inputs to confirm an observed stop.
 
-This is snapshot attestation, not retained process authority or an atomic fence
-against privileged file/PID replacement. Inspector namespace provenance,
+Execution metadata remains snapshot attestation; the factory now retains the
+process instance, not complete authority or an atomic fence against privileged
+file replacement or same-process re-exec. Inspector namespace provenance,
 mount/network namespace and retained cgroup identity/migration fencing,
 actual clock capability behavior, production NTP readiness,
 configuration acceptance/readback and crash recovery remain separate work.
@@ -294,8 +297,9 @@ registration. Mount/network identity and semantic readback remain separate gates
 ### Exact service-cgroup snapshots (2026-12-03)
 
 The shared native systemd reader now supplies the Service interface's ControlGroup
-alongside MainPID. `ChronyExecutionChecks::process(pid, control_group, error)` must
-attest against that exact manager snapshot. The native process inspector reads
+alongside MainPID. `ChronyExecutionChecks::process(pid, control_group, error)` now
+returns an owning process-identity token bound to that exact manager snapshot.
+The native process inspector reads
 the pinned proc directory's cgroup record and uses the common pure
 `ValidateLinuxUnifiedCgroup` parser. The final snapshot must preserve both the
 positive MainPID and the cgroup path. A live PID with missing/root/noncanonical
@@ -320,6 +324,44 @@ actual daemon's exact service cgroup and reject empty/root/descendant/unrelated
 policies without moving/stopping it. Default, real clock-denied and private-net
 readiness modes pass with cleanup. FreeBSD tests grammar/composition only, not
 native Linux cgroup behavior. No new dangd runtime dependency or ABI change.
+
+### Retained process identity through readiness (2026-12-03)
+
+The shared `native::ProcessIdentity` contract owns its process/dependency storage,
+revalidates frozen identity with `Verify`, and separately observes original-process
+exit with `Exited`. It never adopts/restarts/stops/reaps a process. Calls and
+destruction are serialized; destruction releases descriptors, not service state.
+The process-capture callback returns this owning token rather than a boolean.
+
+`PinChronyProcess` retains the original Linux pidfd, proc directory and trusted
+executable descriptor. Later verification reuses those handles, checks the named
+executable still matches the retained inode, and revalidates argv, credentials,
+namespace/cgroup snapshots and liveness. The one-shot `ValidateChronyProcess`
+compatibility helper remains a transient inspection; it is not a retained owner.
+
+The explicit verified factory captures at first successful active inspection,
+then holds that token across repeated observation/start calls, the readiness
+probe and final observation. It cannot silently capture a replacement after a
+held-token failure. Further starts validate the held token before delegating;
+post-probe replacement refuses acknowledgement and leaves the replacement for
+explicit canonical-unit compensation. Stop/inactive release requires both
+independently observed service inactivity and exit of the original process.
+Unknown state or a still-live retained process keeps the token and refuses.
+An acknowledged inactive/exit boundary permits a later fresh capture. Destruction
+does not stop a live daemon: registered ownership/unload policy remains required.
+
+The verifier now passes 18 cases on Linux and FreeBSD, with 69 local groups and
+34 selected groups per native OS. Three Linux live modes pass; a test-only exact
+unit stop/start after a valid private-network reply demonstrates replacement
+refusal, blocked reprobe, explicit compensation and fresh-identity restart.
+Original retained handles also refuse after exit without a new PID lookup.
+FreeBSD tests token composition through injected identities, not Linux pidfds.
+
+This closes process-instance continuity within one verifier's active period,
+not atomic initial manager-to-process association, same-process re-exec or later
+credential/namespace changes, retained kernel cgroup identity, endpoint attribution/
+exclusivity, ordinary registration or durable recovery. No numeric-PID signaling,
+new dangd feature, plugin-specific core behavior or public ABI change is used.
 
 ## Retained activation authority
 

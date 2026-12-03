@@ -32,14 +32,33 @@ class Verified final : public TimeService {
     // Canonical inactive observation is sufficient to confirm explicit cleanup.
     // Active processes still require complete file/metadata/process attestation.
     if (observed && (!Preflight(error) || !Process(error))) return false;
+    if (!observed && !ReleaseInactive(error)) return false;
     *active = observed; return true;
   }
   bool SetActive(bool active, std::string* error) override {
     if (error) error->clear();
-    if (!active) return service_->SetActive(false, error);
-    return Preflight(error) && service_->SetActive(true, error) && Process(error);
+    if (!active) {
+      if (!service_->SetActive(false, error)) return false;
+      bool observed = true;
+      if (!service_->Active(&observed, error)) return false;
+      if (observed) return Fail("chrony stop did not acknowledge inactivity", error);
+      return ReleaseInactive(error);
+    }
+    // A retained identity must still match before any further start request.
+    // Exit/replacement requires explicit stop or independently observed inactivity.
+    if (!Preflight(error) || (identity_ && !Process(error))) return false;
+    return service_->SetActive(true, error) && Process(error);
   }
  private:
+  bool ReleaseInactive(std::string* error) {
+    if (identity_) {
+      bool exited = false;
+      if (!identity_->Exited(&exited, error)) return false;
+      if (!exited) return Fail("inactive chrony service retains a live process", error);
+      identity_.reset();
+    }
+    return true;
+  }
   bool Snapshot(ChronyExecutionSnapshot* snapshot, std::string* error) {
     return checks_.snapshot(snapshot, error) && ValidateChronyExecutionSnapshot(policy_, *snapshot, error);
   }
@@ -51,13 +70,17 @@ class Verified final : public TimeService {
     ChronyExecutionSnapshot before, after;
     if (!Snapshot(&before, error)) return false;
     if (!before.unit.main_pid) return Fail("verified chrony has no live main process", error);
-    if (!checks_.process(before.unit.main_pid, before.unit.control_group, error) || !Snapshot(&after, error)) return false;
+    if (!identity_) identity_ = checks_.process(before.unit.main_pid, before.unit.control_group, error);
+    if (!identity_) return false;
+    if (!identity_->Verify(before.unit.main_pid, before.unit.control_group, error) || !Snapshot(&after, error)) return false;
     if (before.unit.main_pid != after.unit.main_pid) return Fail("chrony MainPID changed during attestation", error);
     return before.unit.control_group == after.unit.control_group || Fail("chrony service cgroup changed during attestation", error);
   }
   std::unique_ptr<TimeService> service_;
   const ChronyExecutionPolicy policy_;
   ChronyExecutionChecks checks_;
+  // Destroy the token before inspection dependencies and the lifecycle owner.
+  std::unique_ptr<native::ProcessIdentity> identity_;
 };
 }
 bool ValidateChronyExecutionPolicy(const ChronyExecutionPolicy& policy, std::string* error) {
@@ -148,7 +171,7 @@ std::unique_ptr<TimeService> NativeExecution(ChronyExecutionPolicy policy, std::
       // Fixed root execution profile: all UID/GID slots are zero and there are
       // no supplementary groups. A primary GID is not necessarily present in
       // /proc's Groups record; even an additional root group must be refused.
-      return ValidateChronyProcess(pid, policy.binary, ChronyExecutionArguments(policy), {0, 0, {}}, cgroup, diagnostic);
+      return PinChronyProcess(pid, policy.binary, ChronyExecutionArguments(policy), {0, 0, {}}, cgroup, diagnostic);
     }};
   return CreateVerifiedChronyTimeService(std::move(lifecycle), std::move(policy), std::move(checks), error);
 #else

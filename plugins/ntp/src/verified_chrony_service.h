@@ -4,6 +4,7 @@
 #pragma once
 #include "plugins/ntp/src/systemd_admission.h"
 #include "plugins/common/systemd_unit.h"
+#include "plugins/common/process_identity.h"
 #include "plugins/ntp/src/ready_time_service.h"
 namespace dang::ntp {
 /** Clock denial is test policy, never an implicit grant of host discipline. */
@@ -38,23 +39,34 @@ bool ValidateChronyExecutionSnapshot(const ChronyExecutionPolicy&,
     const ChronyExecutionSnapshot&, std::string* error);
 /** Trusted inspection injection for portable tests/composition. Files/snapshot/
  * process callbacks must be read-only, bounded by provider policy, and must not
- * reenter a deployment controller. Retain captured dependencies independently.
+ * reenter a deployment controller. The process callback returns an independently
+ * owning identity token, not a one-shot success flag. Retain dependencies in
+ * that token for its full lifetime; Verify and Exited have the same constraints.
  */
 struct ChronyExecutionChecks {
   std::function<bool(std::string*)> files;
   std::function<bool(ChronyExecutionSnapshot*, std::string*)> snapshot;
   // Receive the exact cgroup from the bracketing manager snapshot, never a
   // guessed path derived from the unit name or an independently cached value.
-  std::function<bool(std::uint32_t, const std::string&, std::string*)> process;
+  // Capture once per acknowledged active period. The returned identity must
+  // retain that process and revalidate it through readiness/final observation.
+  std::function<std::unique_ptr<native::ProcessIdentity>(std::uint32_t,
+      const std::string&, std::string*)> process;
 };
-/** Preflight before active observation/start, attest process against the exact
- * manager-reported cgroup, then require unchanged MainPID and cgroup metadata.
+/** Preflight before active observation/start, pin and revalidate the original
+ * process against the exact manager-reported cgroup, then require unchanged
+ * MainPID and cgroup metadata. Keep the same token across readiness observations;
+ * a held-token failure cannot trigger implicit capture of a replacement.
  * Stop bypasses file/execution preflight for compensation,
  * relying on the supplied lifecycle's independent exact-unit safeguards.
- * Output activity is false on failure; no automatic cleanup/retry/destructor I/O.
+ * Output activity is false on failure; no automatic cleanup or retry. Destruction
+ * releases descriptor/dependency storage only, never lifecycle/probe/recovery I/O.
  * Post-start failure may leave activity changed and needs explicit compensation.
- * Inactive observation uses the independently trusted lifecycle only, so revoked
- * execution inputs cannot block confirmation of an explicit completed stop.
+ * Inactive observation bypasses revoked execution inputs but requires both
+ * canonical lifecycle inactivity and original-process exit when a token exists.
+ * Unknown exit/stop state retains the token. Only acknowledged inactivity/exit
+ * releases it for a future capture; state changes after acknowledgement remain
+ * outside this in-memory guard.
  */
 std::unique_ptr<TimeService> CreateVerifiedChronyTimeService(std::unique_ptr<TimeService>,
     ChronyExecutionPolicy, ChronyExecutionChecks, std::string* error);
@@ -67,9 +79,11 @@ std::unique_ptr<TimeService> CreateVerifiedChronyTimeService(std::unique_ptr<Tim
  * root, v1/hybrid and delegated descendant membership are not supported.
  * Observe/activate revalidate metadata;
  * no ordinary owner registration, implicit adoption or host-clock test occurs.
- * Process/definition checks are snapshots, not retained process authority or
- * atomic protection against privileged edits/PID replacement or later credential
- * changes. Inspector namespace provenance must be established independently;
+ * The process-instance pidfd/proc/executable identity persists through the active
+ * period, but execution/definition checks remain snapshots, not an atomic fence
+ * against privileged edits, same-process re-exec or later credential changes.
+ * Initial manager-to-process association and inspector namespace provenance
+ * must be established independently;
  * namespace equality does not prove the initial host context. Manager/reader
  * cgroup views must be compatible; path equality is not retained kernel cgroup
  * identity or protection against migration/recreation. Mount/network namespace,

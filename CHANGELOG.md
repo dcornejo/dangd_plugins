@@ -9,6 +9,19 @@ All notable changes to the external dangd plugin collection are recorded here.
 
 ### Changed
 
+- Added an owning shared process-identity token contract and retained Linux
+  chronyd pidfd/proc-directory/trusted-executable handles across the verified
+  active period, including readiness and final observation. Revalidate the same
+  token instead of reopening a PID; exit/replacement refuses further starts
+  before delegation. Release for recapture requires canonical inactivity plus
+  original-process exit; uncertain state or a live retained process refuses.
+  Destruction only closes owned resources, never stops a daemon. Six new
+  composition regressions bring the verifier to 18 cases. Local 69 groups and
+  34 selected groups per Linux/FreeBSD pass; Linux live replacement after a valid
+  reply refuses acknowledgement/reprobe, then explicit stop/fresh start succeeds.
+  Initial association, same-process re-exec/credential snapshots, retained cgroup/
+  endpoint authority and durable recovery remain open. No dangd runtime/ABI change.
+
 - Bound Linux chronyd process inspection to systemd's reported service cgroup:
   shared native policy reads ControlGroup, a bounded common parser requires exact
   single-record cgroup-v2 membership, and bracketing metadata must retain both

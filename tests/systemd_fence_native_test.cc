@@ -355,6 +355,12 @@ int main(int argc, char** argv) {
     dang::native::UnitPolicy credentials;
     if (!dang::native::SystemdUnitPolicy(test.owned, &credentials, &error)) return 1;
     const auto arguments = dang::ntp::ChronyExecutionArguments(execution);
+    auto retained = dang::ntp::PinChronyProcess(credentials.main_pid, live_binary, arguments,
+        {0, 0, {}}, credentials.control_group, &error);
+    if (!retained || !retained->Verify(credentials.main_pid, credentials.control_group, &error)) return 1;
+    bool retained_exited = true;
+    if (!retained->Exited(&retained_exited, &error) || retained_exited ||
+        retained->Exited(nullptr, &error)) return 1;
     if (!dang::ntp::ValidateChronyProcess(credentials.main_pid, live_binary, arguments, {0, 0, {}}, credentials.control_group, &error) ||
         dang::ntp::ValidateChronyProcess(credentials.main_pid, live_binary, arguments, {1, 0, {}}, credentials.control_group, &error) ||
         dang::ntp::ValidateChronyProcess(credentials.main_pid, live_binary, arguments, {0, 1, {}}, credentials.control_group, &error) ||
@@ -376,7 +382,7 @@ int main(int argc, char** argv) {
     }
     std::unique_ptr<dang::ntp::TimeService> ready;
     if (readiness) {
-      bool revoke_mask = false;
+      bool revoke_mask = false, replace_process = false;
       unsigned probes = 0;
       auto probe = [&](const std::string& address, std::uint16_t port,
           std::chrono::milliseconds timeout, dang::ntp::NtpReadiness* state, std::string* message) {
@@ -389,6 +395,13 @@ int main(int argc, char** argv) {
           test.persistent = false;
           if (!test.Reload()) return false;
         }
+        if (replace_process) {
+          dang::native::UnitPolicy before, after;
+          if (!dang::native::SystemdUnitPolicy(test.owned, &before, message) ||
+              !bound->SetActive(false, message) || !bound->SetActive(true, message) ||
+              !dang::native::SystemdUnitPolicy(test.owned, &after, message) ||
+              !after.main_pid || before.main_pid == after.main_pid) return false;
+        }
         return true;
       };
       // A wrong endpoint cannot acknowledge readiness, but failure must leave
@@ -396,7 +409,8 @@ int main(int argc, char** argv) {
       auto unready = dang::ntp::CreateNativeReadyChronyTimeService(execution, bound_policy,
           {"127.0.0.1", 124, std::chrono::milliseconds(150)}, probe, &error);
       if (!unready || unready->SetActive(true, &error) || !live->Active(&live_active, &error) ||
-          !live_active || !unready->SetActive(false, &error)) return 1;
+          !live_active || !unready->SetActive(false, &error) ||
+          !live->Active(&live_active, &error) || live_active) return 1;
       ready = dang::ntp::CreateNativeReadyChronyTimeService(execution, bound_policy,
           {"127.0.0.1", 123, std::chrono::milliseconds(3000)}, probe, &error);
       if (!ready || !ready->SetActive(true, &error)) {
@@ -411,12 +425,21 @@ int main(int argc, char** argv) {
           !live->Active(&live_active, &error) || !live_active) return 1;
       const auto completed_probes = probes;
       if (ready->SetActive(true, &error) || probes != completed_probes ||
-          !ready->SetActive(false, &error)) return 1;
+          !ready->SetActive(false, &error) || !live->Active(&live_active, &error) || live_active) return 1;
       test.persistent = true;
       if (!test.Mask(true, false) || !test.Reload()) return 1;
       revoke_mask = false;
       if (!ready->SetActive(true, &error)) return 1;
       std::cout << "PASS: mask loss after valid readiness reply refuses activation acknowledgement; further start never probes; explicit stop and re-admitted restart succeed\n";
+      replace_process = true;
+      if (ready->SetActive(true, &error) || error.find("retained chrony process metadata changed") == std::string::npos ||
+          !bound->Active(&live_active, &error) || !live_active) return 1;
+      const auto replacement_probes = probes;
+      if (ready->SetActive(true, &error) || probes != replacement_probes ||
+          !ready->SetActive(false, &error)) return 1;
+      replace_process = false;
+      if (!ready->SetActive(true, &error)) return 1;
+      std::cout << "PASS: daemon replacement after valid reply refuses acknowledgement and further start/probe; explicit stop and fresh identity restart succeed\n";
       // The retained probe's referenced test state must outlive the composite.
       // Stop after wrapper revocation here, before these captures leave scope.
       std::ofstream invalid(test.chrony_root + "/main.conf", std::ios::app);
@@ -435,6 +458,9 @@ int main(int argc, char** argv) {
     }
     if (!live->SetActive(false, &error) || !bound->Active(&live_active, &error) ||
         live_active || !test.CleanOwned()) return 1;
+    if (retained->Verify(credentials.main_pid, credentials.control_group, &error) ||
+        !retained->Exited(&retained_exited, &error) || !retained_exited) return 1;
+    std::cout << "PASS: original retained pidfd refuses after acknowledged process exit without reopening by PID\n";
     std::cout << "PASS: private real chronyd starts with -x and no CAP_SYS_TIME; live identity verified; invalid wrapper refuses observation but permits explicit stop\n";
   }
   // Revoke only the test competitor's mask inside delegated activation. The

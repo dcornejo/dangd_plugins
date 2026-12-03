@@ -8,6 +8,8 @@
 #include <string>
 #include <vector>
 #include "plugins/common/process_credentials.h"
+#include "plugins/common/process_identity.h"
+#include <memory>
 namespace dang::ntp {
 /**
  * Pin a live Linux process with pidfd_open, compare its executable inode,
@@ -27,5 +29,16 @@ bool ValidateChronyProcess(std::uint32_t pid, const std::string& executable,
                            const std::vector<std::string>& arguments,
                            const native::ProcessCredentialPolicy&,
                            const std::string& expected_cgroup, std::string* error);
+/** Inspect once and retain pidfd, proc directory and trusted executable inode.
+ * Later Verify calls recheck the same process and frozen policy, not a fresh PID
+ * lookup. The executable pathname must still name the retained inode. Failures
+ * never release/adopt/restart implicitly; destruction closes descriptors only.
+ * Namespace/cgroup/credential contents remain revalidated snapshots, not pinned
+ * endpoint/cgroup identity or protection against changes after inspection.
+ */
+std::unique_ptr<native::ProcessIdentity> PinChronyProcess(std::uint32_t pid,
+    const std::string& executable, const std::vector<std::string>& arguments,
+    const native::ProcessCredentialPolicy&, const std::string& expected_cgroup,
+    std::string* error);
 }  // namespace dang::ntp
 #endif

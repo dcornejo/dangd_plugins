@@ -3,8 +3,6 @@
 /** @file Read-only, pidfd-pinned identity checks for the live chronyd process.
  */
 #include "plugins/ntp/src/linux/chrony_process.h"
-#include "plugins/common/process_namespaces.h"
-#include "plugins/common/process_cgroup.h"
 
 #include <fcntl.h>
 #include <poll.h>
@@ -13,10 +11,16 @@
 #include <unistd.h>
 
 #include <cerrno>
+
+#include "plugins/common/process_cgroup.h"
+#include "plugins/common/process_namespaces.h"
 namespace dang::ntp {
 namespace {
 struct Fd {
-  int fd = -1;
+  explicit Fd(int value = -1) : fd(value) {}
+  Fd(const Fd&) = delete;
+  Fd& operator=(const Fd&) = delete;
+  int fd;
   ~Fd() {
     if (fd >= 0) close(fd);
   }
@@ -38,55 +42,128 @@ bool Read(int directory, const char* name, std::string* contents) {
     if (contents->size() > 65536) return false;
   }
 }
+class Identity final : public native::ProcessIdentity {
+ public:
+  Identity(std::uint32_t pid, const std::string& executable,
+           const std::vector<std::string>& arguments,
+           const native::ProcessCredentialPolicy& credentials,
+           const std::string& cgroup)
+      : pid_(pid),
+        executable_(executable),
+        arguments_(arguments),
+        credentials_(credentials),
+        cgroup_(cgroup),
+        process_{static_cast<int>(syscall(SYS_pidfd_open, pid, 0))},
+        directory_{open(("/proc/" + std::to_string(pid)).c_str(),
+                        O_RDONLY | O_DIRECTORY | O_CLOEXEC | O_NOFOLLOW)},
+        expected_{open(executable.c_str(), O_RDONLY | O_CLOEXEC | O_NOFOLLOW)} {
+  }
+  bool Verify(std::uint32_t pid, const std::string& cgroup,
+              std::string* error) override {
+    if (error) error->clear();
+    if (pid != pid_ || cgroup != cgroup_)
+      return Fail("retained chrony process metadata changed", error);
+    if (!Alive(error)) return false;
+    // The procfs exe link is intentionally followed, unlike configured paths.
+    Fd actual{openat(directory_.fd, "exe", O_RDONLY | O_CLOEXEC)};
+    Fd named{open(executable_.c_str(), O_RDONLY | O_CLOEXEC | O_NOFOLLOW)};
+    struct stat a{}, b{}, c{};
+    if (actual.fd < 0 || named.fd < 0 || fstat(actual.fd, &a) < 0 ||
+        fstat(expected_.fd, &b) < 0 || fstat(named.fd, &c) < 0 ||
+        a.st_dev != b.st_dev || a.st_ino != b.st_ino || c.st_dev != b.st_dev ||
+        c.st_ino != b.st_ino)
+      return Fail("chrony running executable does not match the trusted binary",
+                  error);
+    std::string command, status;
+    if (!Read(directory_.fd, "cmdline", &command) ||
+        !Read(directory_.fd, "status", &status) || command.empty() ||
+        command.back() != '\0')
+      return Fail("cannot read stable chrony process identity", error);
+    std::vector<std::string> observed;
+    std::size_t start = 0;
+    for (std::size_t end = 0; end < command.size(); ++end)
+      if (command[end] == '\0') {
+        observed.push_back(command.substr(start, end - start));
+        start = end + 1;
+      }
+    if (observed != arguments_)
+      return Fail("chrony running argv does not match the dedicated invocation",
+                  error);
+    if (!native::ValidateLinuxProcCredentials(status, credentials_, error))
+      return false;
+    // This explicit deployment profile shares the trusted inspector's user/PID
+    // namespaces. Network isolation is independent and intentionally not
+    // compared.
+    Fd reference{open("/proc/thread-self", O_RDONLY | O_DIRECTORY | O_CLOEXEC)};
+    if (!native::ValidateLinuxProcessNamespaces(directory_.fd, reference.fd,
+                                                error))
+      return false;
+    std::string membership;
+    if (!Read(directory_.fd, "cgroup", &membership))
+      return Fail("cannot read process cgroup snapshot", error);
+    if (!native::ValidateLinuxUnifiedCgroup(membership, cgroup_, error))
+      return false;
+    return Alive(error);
+  }
+  bool Exited(bool* exited, std::string* error) override {
+    if (error) error->clear();
+    if (!exited) return Fail("missing retained process exit output", error);
+    *exited = false;
+    if (process_.fd < 0)
+      return Fail("missing retained process descriptor", error);
+    pollfd state{.fd = process_.fd, .events = POLLIN, .revents = 0};
+    const int result = poll(&state, 1, 0);
+    if (result < 0 || (state.revents & (POLLERR | POLLNVAL)))
+      return Fail("retained process exit observation failed", error);
+    if (!result) return true;
+    if (!(state.revents & (POLLIN | POLLHUP)))
+      return Fail("unexpected retained process exit event", error);
+    *exited = true;
+    return true;
+  }
+
+ private:
+  bool Alive(std::string* error) {
+    if (process_.fd < 0 || directory_.fd < 0 || expected_.fd < 0)
+      return Fail("cannot retain chrony process identity", error);
+    bool exited = false;
+    return Exited(&exited, error) &&
+           (!exited ||
+            Fail("retained chrony process exited or is unavailable", error));
+  }
+  const std::uint32_t pid_;
+  const std::string executable_;
+  const std::vector<std::string> arguments_;
+  const native::ProcessCredentialPolicy credentials_;
+  const std::string cgroup_;
+  Fd process_, directory_, expected_;
+};
 }  // namespace
+std::unique_ptr<native::ProcessIdentity> PinChronyProcess(
+    std::uint32_t pid, const std::string& executable,
+    const std::vector<std::string>& arguments,
+    const native::ProcessCredentialPolicy& credentials,
+    const std::string& expected_cgroup, std::string* error) {
+  if (error) error->clear();
+  if (!native::ValidUnifiedCgroupPath(expected_cgroup)) {
+    Fail("invalid expected unified cgroup policy", error);
+    return nullptr;
+  }
+  if (!pid) {
+    Fail("chrony service has no live main process", error);
+    return nullptr;
+  }
+  auto identity = std::make_unique<Identity>(pid, executable, arguments,
+                                             credentials, expected_cgroup);
+  if (!identity->Verify(pid, expected_cgroup, error)) return nullptr;
+  return identity;
+}
 bool ValidateChronyProcess(std::uint32_t pid, const std::string& executable,
                            const std::vector<std::string>& arguments,
                            const native::ProcessCredentialPolicy& credentials,
-                           const std::string& expected_cgroup, std::string* error) {
-  if (error) error->clear();
-  if (!native::ValidUnifiedCgroupPath(expected_cgroup))
-    return Fail("invalid expected unified cgroup policy", error);
-  if (!pid) return Fail("chrony service has no live main process", error);
-  Fd process{static_cast<int>(syscall(SYS_pidfd_open, pid, 0))};
-  Fd directory{open(("/proc/" + std::to_string(pid)).c_str(),
-                    O_RDONLY | O_DIRECTORY | O_CLOEXEC | O_NOFOLLOW)};
-  // The procfs exe link is intentionally followed, unlike configured paths.
-  Fd actual{directory.fd >= 0
-                ? openat(directory.fd, "exe", O_RDONLY | O_CLOEXEC)
-                : -1};
-  Fd expected{open(executable.c_str(), O_RDONLY | O_CLOEXEC | O_NOFOLLOW)};
-  struct stat a{}, b{};
-  if (process.fd < 0 || actual.fd < 0 || expected.fd < 0 ||
-      fstat(actual.fd, &a) < 0 || fstat(expected.fd, &b) < 0 ||
-      a.st_dev != b.st_dev || a.st_ino != b.st_ino)
-    return Fail("chrony running executable does not match the trusted binary",
-                error);
-  std::string command, status;
-  if (!Read(directory.fd, "cmdline", &command) ||
-      !Read(directory.fd, "status", &status) || command.empty() ||
-      command.back() != '\0')
-    return Fail("cannot read stable chrony process identity", error);
-  std::vector<std::string> observed;
-  std::size_t start = 0;
-  for (std::size_t end = 0; end < command.size(); ++end)
-    if (command[end] == '\0') {
-      observed.push_back(command.substr(start, end - start));
-      start = end + 1;
-    }
-  if (observed != arguments)
-    return Fail("chrony running argv does not match the dedicated invocation",
-                error);
-  if (!native::ValidateLinuxProcCredentials(status, credentials, error)) return false;
-  // This explicit deployment profile shares the trusted inspector's user/PID
-  // namespaces. Network isolation is independent and intentionally not compared.
-  Fd reference{open("/proc/thread-self", O_RDONLY | O_DIRECTORY | O_CLOEXEC)};
-  if (!native::ValidateLinuxProcessNamespaces(directory.fd, reference.fd, error)) return false;
-  std::string cgroup;
-  if (!Read(directory.fd, "cgroup", &cgroup)) return Fail("cannot read process cgroup snapshot", error);
-  if (!native::ValidateLinuxUnifiedCgroup(cgroup, expected_cgroup, error)) return false;
-  pollfd state{.fd = process.fd, .events = POLLIN, .revents = 0};
-  if (poll(&state, 1, 0) != 0)
-    return Fail("chrony process exited during credential observation", error);
-  return true;
+                           const std::string& expected_cgroup,
+                           std::string* error) {
+  return PinChronyProcess(pid, executable, arguments, credentials,
+                          expected_cgroup, error) != nullptr;
 }
 }  // namespace dang::ntp

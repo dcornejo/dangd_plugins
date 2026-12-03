@@ -173,6 +173,15 @@ construction. Six parser and two composition regressions, 69 local groups and
 34 selected groups per native OS pass. All three Linux live modes retain exact
 cgroup refusal, private readiness and cleanup. Path equality is not retained
 kernel cgroup identity, compatible namespace-view provenance or endpoint fencing.
+Retained-process follow-up keeps pidfd/proc/executable descriptors in an owning
+token and revalidates that same process through readiness/final observation.
+Exit polling never signals, reaps, migrates or relaunches the process; cleanup
+requires manager inactivity plus original-process exit. Token destruction closes
+descriptors only. Linux live replacement of the disposable clock-denied service
+after a valid reply refuses acknowledgement/further probing until explicit stop
+and fresh start. Eighteen verifier cases pass per OS with 69 local/34 selected
+native groups; ordinary services/clocks/networks are unchanged. Retained cgroup/
+endpoint authority, initial association and continuous execution fencing stay open.
 
 - `example`: no operating-system mutation and no process creation.
 - `kea`: no process creation. Configuration, status, leases, hosts,

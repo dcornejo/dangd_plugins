@@ -1203,3 +1203,54 @@ prevent migration/path recreation, fence outsiders or establish endpoint
 ownership. These, semantic readback, ordinary owner registration and durable
 recovery remain open. Only external plugin/shared code changes; dangd has no
 provider-specific behavior or ABI extension.
+
+## Retained process identity across readiness (2026-12-03)
+
+Added the shared owning `ProcessIdentity` contract and explicit Linux
+`PinChronyProcess` implementation. The token retains pidfd, proc-directory and
+trusted-executable handles, then revalidates the same process against frozen
+argv/credential/cgroup policy and current namespace snapshots. The
+[pidfd interface](https://man7.org/linux/man-pages/man2/pidfd_open.2.html) supplies
+exit observation independently of numeric PID lookups. The old boolean helper
+still performs one-shot validation; the explicit verified/readiness factories
+now use owning tokens instead of it.
+
+The verifier holds one token across active observations, repeated start calls,
+the readiness probe and final observation. It checks a held token before another
+start delegation, never replaces one after refusal, and retains it after unknown
+metadata/stop/exit state. Release for recapture requires canonical inactivity and
+original-process exit; a manager-inactive/live-process contradiction refuses.
+Destruction closes resource references only, not daemon lifecycle or recovery.
+Initial manager-to-process association remains a separately trusted snapshot.
+
+Six new portable cases cover capture reuse, refusal without reacquisition after
+identity loss, unknown stop observation, destructor nonmutation, inactive-manager/
+live-process or unknown-exit contradictions, and replacement during readiness
+followed by explicit stop/fresh restart. The verifier passes **18/18 on each
+native guest**; all **34/34 selected groups per Linux/FreeBSD** and **69/69 local
+groups** pass. Reports are retained in each prior scratch tree at
+`build/ntp-retained-identity-results.xml`. FreeBSD uses injected owning tokens,
+not Linux pidfds; the ordinary native FreeBSD factory remains unsupported here.
+
+All three explicit Linux fence modes pass again. The private-network probe now
+optionally stops/starts only its exact disposable clock-denied service after a
+valid response. Final acknowledgement refuses the replacement; a further start
+is rejected before any new probe/delegation. Explicit stop then fresh start
+obtains a new token and succeeds. Fixture observers explicitly acknowledge each
+intentional inactive boundary rather than carrying stale tokens across another
+observer's stop/start. A separately retained original pidfd refuses after process
+exit even with the original PID/cgroup arguments, and exit output is checked
+before/after shutdown, including missing-output refusal. No forced kernel PID
+reuse, same-process re-exec race or cgroup migration was attempted.
+
+Owned services, aliases, masks and daemon files are removed; no chronyd remains.
+Removed the unique staged executable/directory only after cleanup verification.
+Normal timesyncd stays active/running/enabled and chrony inactive. No normal clock
+service, clock, LAN/management interface or Proxmox configuration changed.
+
+This closes retained process-instance continuity within one verifier's active
+period, not full exclusive ownership: atomic initial association, same-process
+re-exec/credential/namespace changes, retained kernel cgroup identity, migration/
+recreation fencing, endpoint attribution/exclusivity, semantic readback, ordinary
+owner registration/unload and durable recovery remain open. No new dangd runtime
+feature, plugin-specific core behavior, public ABI extension or helper command.

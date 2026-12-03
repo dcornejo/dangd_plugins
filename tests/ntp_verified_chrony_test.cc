@@ -19,11 +19,42 @@ ChronyExecutionSnapshot Snapshot(const ChronyExecutionPolicy& policy) {
   snapshot.commands = {{policy.binary, ChronyExecutionArguments(policy), false}}; return snapshot;
 }
 struct State {
-  bool active = false, files = true, process = true, metadata = true, readable = true;
-  unsigned file_checks = 0, snapshots = 0, processes = 0;
+  bool active = false, files = true, process = true, metadata = true, readable = true, orphan = false, exit_readable = true;
+  unsigned file_checks = 0, snapshots = 0, processes = 0, identities_destroyed = 0;
   std::vector<bool> requests;
   ChronyExecutionSnapshot snapshot = Snapshot(Policy());
   std::function<void()> during_process;
+};
+class Identity final : public native::ProcessIdentity {
+ public:
+  Identity(std::shared_ptr<State> state, std::uint32_t pid, std::string cgroup)
+      : state_(std::move(state)), pid_(pid), cgroup_(std::move(cgroup)) {}
+  ~Identity() override { ++state_->identities_destroyed; }
+  bool Verify(std::uint32_t pid, const std::string& cgroup, std::string* error) override {
+    if (state_->during_process) state_->during_process();
+    if (!state_->process) {
+      if (error) *error = "process identity refused";
+      return false;
+    }
+    if (pid != pid_ || cgroup != cgroup_) {
+      if (error) *error = "retained process metadata changed";
+      return false;
+    }
+    return true;
+  }
+  bool Exited(bool* exited, std::string* error) override {
+    *exited = false;
+    if (!state_->exit_readable) {
+      if (error) *error = "process exit unavailable";
+      return false;
+    }
+    *exited = !state_->active && !state_->orphan;
+    return true;
+  }
+ private:
+  std::shared_ptr<State> state_;
+  const std::uint32_t pid_;
+  const std::string cgroup_;
 };
 class Service final : public TimeService {
  public:
@@ -51,12 +82,16 @@ ChronyExecutionChecks Checks(std::shared_ptr<State> state) {
       if (!state->metadata && error) *error = "metadata unavailable";
       return state->metadata;
     },
-    .process = [state](std::uint32_t pid, const std::string& cgroup, std::string* error) {
-      ++state->processes; EXPECT_EQ(pid, 42U);
-      EXPECT_EQ(cgroup, "/system.slice/owned.service");
-      if (state->during_process) state->during_process();
-      if (!state->process && error) *error = "process identity refused";
-      return state->process;
+    .process = [state](std::uint32_t pid, const std::string& cgroup, std::string* error)
+        -> std::unique_ptr<native::ProcessIdentity> {
+      ++state->processes;
+      EXPECT_EQ(pid, state->snapshot.unit.main_pid);
+      EXPECT_EQ(cgroup, state->snapshot.unit.control_group);
+      if (!state->process) {
+        if (error) *error = "process identity refused";
+        return nullptr;
+      }
+      return std::make_unique<Identity>(state, pid, cgroup);
     }};
 }
 TEST(VerifiedChrony, ConstructionIsPureAndInvalidPolicyRefusesBeforeChecks) {
@@ -148,7 +183,7 @@ TEST(VerifiedChrony, ActiveProcessIsAttestedAndPidChangeRetainsExplicitCleanup) 
   state->during_process = [raw=state.get()] { raw->snapshot.unit.main_pid = 43; };
   EXPECT_FALSE(service->SetActive(true, &error)); EXPECT_TRUE(state->active);
   EXPECT_NE(error.find("MainPID changed"), std::string::npos);
-  EXPECT_EQ(state->requests, (std::vector<bool>{true, true}));
+  EXPECT_EQ(state->requests, (std::vector<bool>{true})); // Refused before another start.
   EXPECT_TRUE(service->SetActive(false, &error)); EXPECT_FALSE(state->active);
 }
 TEST(VerifiedChrony, InactiveObservationStillRequiresIndependentLifecycleAuthority) {
@@ -209,6 +244,95 @@ TEST(VerifiedChrony, NativeFactoryRejectsUnitMismatchOrUnsupportedPlatformWithou
   EXPECT_EQ(CreateNativeVerifiedChronyTimeService(policy, authority, &error), nullptr);
 #endif
   EXPECT_EQ(calls, 0U);
+}
+TEST(VerifiedChrony, IdentityIsReusedUntilAcknowledgedStopOrInactiveObservation) {
+  auto state = std::make_shared<State>(); std::string error;
+  auto service = CreateVerifiedChronyTimeService(std::make_unique<Service>(state), Policy(), Checks(state), &error);
+  ASSERT_TRUE(service->SetActive(true, &error));
+  bool active = false;
+  EXPECT_TRUE(service->Active(&active, &error)); EXPECT_TRUE(active);
+  EXPECT_TRUE(service->SetActive(true, &error));
+  EXPECT_EQ(state->processes, 1U); EXPECT_EQ(state->identities_destroyed, 0U);
+  EXPECT_TRUE(service->SetActive(false, &error)); EXPECT_EQ(state->identities_destroyed, 1U);
+  state->snapshot.unit.main_pid = 43;
+  EXPECT_TRUE(service->SetActive(true, &error)); EXPECT_EQ(state->processes, 2U);
+  state->active = false; state->files = false;
+  EXPECT_TRUE(service->Active(&active, &error)); EXPECT_FALSE(active);
+  EXPECT_EQ(state->identities_destroyed, 2U);
+}
+TEST(VerifiedChrony, LostIdentityRefusesFurtherStartWithoutImplicitReacquisition) {
+  auto state = std::make_shared<State>(); std::string error;
+  auto service = CreateVerifiedChronyTimeService(std::make_unique<Service>(state), Policy(), Checks(state), &error);
+  ASSERT_TRUE(service->SetActive(true, &error));
+  state->process = false;
+  bool active = true;
+  EXPECT_FALSE(service->Active(&active, &error)); EXPECT_FALSE(active);
+  EXPECT_FALSE(service->SetActive(true, &error));
+  EXPECT_EQ(state->requests, (std::vector<bool>{true}));
+  EXPECT_EQ(state->processes, 1U); EXPECT_EQ(state->identities_destroyed, 0U);
+  EXPECT_TRUE(service->SetActive(false, &error)); EXPECT_EQ(state->identities_destroyed, 1U);
+  state->process = true; state->snapshot.unit.main_pid = 43;
+  EXPECT_TRUE(service->SetActive(true, &error)); EXPECT_EQ(state->processes, 2U);
+}
+TEST(VerifiedChrony, UncertainStopRetainsIdentityUntilIndependentInactiveObservation) {
+  auto state = std::make_shared<State>(); std::string error;
+  auto service = CreateVerifiedChronyTimeService(std::make_unique<Service>(state), Policy(), Checks(state), &error);
+  ASSERT_TRUE(service->SetActive(true, &error));
+  state->readable = false;
+  EXPECT_FALSE(service->SetActive(false, &error)); EXPECT_EQ(state->identities_destroyed, 0U);
+  state->readable = true;
+  bool active = true;
+  EXPECT_TRUE(service->Active(&active, &error)); EXPECT_FALSE(active);
+  EXPECT_EQ(state->identities_destroyed, 1U);
+}
+TEST(VerifiedChrony, DestructionReleasesIdentityWithoutStoppingTheService) {
+  auto state = std::make_shared<State>(); std::string error;
+  {
+    auto service = CreateVerifiedChronyTimeService(std::make_unique<Service>(state), Policy(), Checks(state), &error);
+    ASSERT_TRUE(service->SetActive(true, &error));
+    EXPECT_EQ(state->identities_destroyed, 0U);
+  }
+  EXPECT_TRUE(state->active);
+  EXPECT_EQ(state->requests, (std::vector<bool>{true}));
+  EXPECT_EQ(state->identities_destroyed, 1U);
+}
+TEST(VerifiedChrony, InactiveManagerCannotReleaseAnIdentityWhoseProcessRemainsAlive) {
+  auto state = std::make_shared<State>(); std::string error;
+  auto service = CreateVerifiedChronyTimeService(std::make_unique<Service>(state), Policy(), Checks(state), &error);
+  ASSERT_TRUE(service->SetActive(true, &error));
+  state->orphan = true;
+  EXPECT_FALSE(service->SetActive(false, &error));
+  EXPECT_EQ(error, "inactive chrony service retains a live process");
+  EXPECT_EQ(state->identities_destroyed, 0U);
+  bool active = true;
+  EXPECT_FALSE(service->Active(&active, &error)); EXPECT_FALSE(active);
+  state->snapshot.unit.main_pid = 0;
+  const auto requests = state->requests.size();
+  EXPECT_FALSE(service->SetActive(true, &error)); EXPECT_EQ(state->requests.size(), requests);
+  state->orphan = false;
+  state->exit_readable = false;
+  EXPECT_FALSE(service->Active(&active, &error)); EXPECT_FALSE(active);
+  EXPECT_EQ(error, "process exit unavailable"); EXPECT_EQ(state->identities_destroyed, 0U);
+  state->exit_readable = true;
+  EXPECT_TRUE(service->Active(&active, &error)); EXPECT_FALSE(active);
+  EXPECT_EQ(state->identities_destroyed, 1U);
+}
+TEST(VerifiedChrony, ReplacementDuringReadinessRefusesUntilExplicitStopAndFreshStart) {
+  auto state = std::make_shared<State>(); std::string error;
+  auto verified = CreateVerifiedChronyTimeService(std::make_unique<Service>(state), Policy(), Checks(state), &error);
+  unsigned probes = 0;
+  auto ready = CreateReadyTimeService(std::move(verified), {"127.0.0.1", 123, std::chrono::milliseconds(100)},
+      [state, &probes](const auto&, auto, auto, auto* reply, auto*) {
+        ++probes; state->snapshot.unit.main_pid = 43;
+        *reply = {0, 8, true}; return true;
+      }, &error);
+  ASSERT_NE(ready, nullptr);
+  EXPECT_FALSE(ready->SetActive(true, &error)); EXPECT_TRUE(state->active);
+  EXPECT_EQ(state->processes, 1U); EXPECT_EQ(state->identities_destroyed, 0U);
+  EXPECT_FALSE(ready->SetActive(true, &error)); EXPECT_EQ(probes, 1U);
+  EXPECT_TRUE(ready->SetActive(false, &error)); EXPECT_EQ(state->identities_destroyed, 1U);
+  EXPECT_TRUE(ready->SetActive(true, &error)); EXPECT_EQ(state->processes, 2U);
+  EXPECT_TRUE(ready->SetActive(false, &error));
 }
 TEST(VerifiedChrony, NativeReadyFactoryValidatesBeforeAdmissionOrProbe) {
   unsigned admissions = 0, probes = 0; std::string error;
