@@ -705,6 +705,7 @@ if(BUILD_TESTING)
   endif()
   add_test(NAME rfc9249_canonical_unit_lifecycle COMMAND ntp_unit_bound_time_service_test)
   add_executable(ntp_verified_chrony_test tests/ntp_verified_chrony_test.cc
+    plugins/common/udp_owner.cc plugins/common/process_descriptor.cc
     plugins/ntp/src/verified_chrony_service.cc plugins/ntp/src/unit_bound_time_service.cc
     plugins/ntp/src/systemd_admission.cc plugins/ntp/src/authority_time_service.cc
     plugins/ntp/src/ready_time_service.cc plugins/ntp/src/ntp_readiness.cc)
@@ -830,6 +831,7 @@ if(BUILD_TESTING)
   endif()
   if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
     add_executable(systemd_fence_native_test tests/systemd_fence_native_test.cc
+      plugins/common/udp_owner.cc plugins/common/process_descriptor.cc
       plugins/common/systemd_unit.cc plugins/ntp/src/systemd_admission.cc
       plugins/ntp/src/unit_bound_time_service.cc
       plugins/ntp/src/verified_chrony_service.cc plugins/common/trusted_path.cc
@@ -852,6 +854,7 @@ if(BUILD_TESTING)
       -Wall -Wextra -Wpedantic -Wconversion -Wshadow)
     # Explicit privileged execution only; default CTest never mutates services.
     add_executable(ntp_plugin_native_test tests/ntp_plugin_native_test.cc plugins/common/systemd_unit.cc
+      plugins/common/udp_owner.cc plugins/common/process_descriptor.cc
       plugins/ntp/src/linux/chrony_process.cc plugins/common/process_credentials.cc
       plugins/common/process_namespaces.cc plugins/common/process_cgroup.cc plugins/common/cgroup_identity.cc)
     target_compile_features(ntp_plugin_native_test PRIVATE cxx_std_20)
@@ -876,6 +879,7 @@ if(BUILD_TESTING)
   target_link_libraries(ntp_adapter_test PRIVATE GTest::gtest_main LibXml2::LibXml2)
   if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
     target_sources(ntp_adapter_test PRIVATE plugins/common/systemd_unit.cc)
+    target_sources(ntp_adapter_test PRIVATE plugins/common/udp_owner.cc plugins/common/process_descriptor.cc)
     target_sources(ntp_adapter_test PRIVATE plugins/ntp/src/linux/chrony_process.cc
       plugins/common/process_credentials.cc plugins/common/process_namespaces.cc
       plugins/common/process_cgroup.cc plugins/common/cgroup_identity.cc)

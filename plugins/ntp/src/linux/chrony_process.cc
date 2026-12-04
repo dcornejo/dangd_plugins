@@ -125,6 +125,17 @@ class Identity final : public native::ProcessIdentity {
     *exited = true;
     return true;
   }
+  bool ReadUdpBindings(std::vector<native::UdpBinding>* bindings, std::string* error) override {
+    if (error) error->clear();
+    if (!bindings) return Fail("missing retained UDP binding output", error);
+    bindings->clear();
+    if (!Alive(error) || !cgroup_identity_->Verify(error)) return false;
+    std::vector<native::UdpBinding> observed;
+    if (!native::ReadOwnedUdpBindings({process_.fd, static_cast<pid_t>(pid_)}, &observed, error) ||
+        !cgroup_identity_->Verify(error) || !Alive(error)) return false;
+    *bindings = std::move(observed);
+    return true;
+  }
 
  private:
   bool Alive(std::string* error) {

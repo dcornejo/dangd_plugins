@@ -9,6 +9,17 @@ All notable changes to the external dangd plugin collection are recorded here.
 
 ### Changed
 
+- Coupled verified chrony readiness to UDP binding snapshots from the same
+  retained process identity before/after the mandatory trusted protocol probe.
+  Full manager/process checks bracket each scan. Only successful absent-binding
+  observations retry, within a shared steady-clock guard budget; unsupported,
+  denied or changing inspection fails closed. Explicit stop remains available
+  after refusal; no implicit restart/reacquisition or dangd ABI change. Local
+  69 groups, 36 selected groups per Linux/FreeBSD and all 26 verifier cases per
+  OS pass. Linux clock-denied live admission/execution/readiness modes pass.
+  Binding provenance does not supply endpoint exclusivity, namespace/reply
+  attribution, production registration or durable recovery.
+
 - Extended shared retained-process UDP binding inspection to Linux using genuine
   pidfd identity metadata, bounded descriptor enumeration, pidfd_getfd and native
   socket queries. Reject forged PID pairs, exit, permission denial, descriptor

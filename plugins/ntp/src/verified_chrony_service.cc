@@ -5,6 +5,8 @@
 #include "plugins/ntp/src/unit_bound_time_service.h"
 #include "plugins/common/process_cgroup.h"
 #include <filesystem>
+#include <algorithm>
+#include <thread>
 #if defined(__linux__)
 #include "plugins/ntp/src/chrony_deployment.h"
 #include "plugins/ntp/src/chrony_preflight.h"
@@ -49,7 +51,46 @@ class Verified final : public TimeService {
     if (!Preflight(error) || (identity_ && !Process(error))) return false;
     return service_->SetActive(true, error) && Process(error);
   }
+  bool ProbeOwned(const std::string& address, std::uint16_t port,
+      std::chrono::milliseconds timeout, NtpReadiness* result,
+      const ReadyTimeService::Probe& probe, std::string* error) {
+    if (result) *result = {};
+    if (!result) return Fail("missing owned readiness output", error);
+    const auto deadline = std::chrono::steady_clock::now() + timeout;
+    const auto remaining = [&] {
+      return std::chrono::duration_cast<std::chrono::milliseconds>(deadline - std::chrono::steady_clock::now());
+    };
+    for (;;) {
+      if (remaining().count() <= 0) return Fail("owned readiness binding wait exceeded budget", error);
+      bool bound = false;
+      if (!Binding(address, port, &bound, error)) return false;
+      if (bound) break;
+      // Type=exec acknowledges exec, not socket setup. Retry only a successful
+      // inspection with an absent binding; permission/churn/identity errors do
+      // not turn into another capture, start or protocol probe.
+      const auto delay = std::min(remaining(), std::chrono::milliseconds(5));
+      if (delay.count() > 0) std::this_thread::sleep_for(delay);
+    }
+    const auto budget = remaining();
+    if (budget.count() <= 0) return Fail("owned readiness inspection exceeded budget", error);
+    NtpReadiness response;
+    if (!probe(address, port, budget, &response, error)) return false;
+    bool bound = false;
+    if (!Binding(address, port, &bound, error)) return false;
+    if (!bound) return Fail("owned process lost readiness UDP binding", error);
+    if (remaining().count() <= 0) return Fail("owned readiness probe exceeded budget", error);
+    *result = response;
+    return true;
+  }
  private:
+  bool Binding(const std::string& address, std::uint16_t port, bool* bound, std::string* error) {
+    *bound = false;
+    if (!Process(error)) return false;
+    std::vector<native::UdpBinding> bindings;
+    if (!identity_->ReadUdpBindings(&bindings, error) || !Process(error)) return false;
+    *bound = native::HasLoopbackUdpBinding(bindings, address, port);
+    return true;
+  }
   bool ReleaseInactive(std::string* error) {
     if (identity_) {
       bool exited = false;
@@ -119,13 +160,39 @@ bool ValidateChronyExecutionSnapshot(const ChronyExecutionPolicy& policy,
     return Fail("chrony command does not match fixed executable/arguments", error);
   return true;
 }
-std::unique_ptr<TimeService> CreateVerifiedChronyTimeService(std::unique_ptr<TimeService> service,
+namespace {
+std::unique_ptr<Verified> MakeVerified(std::unique_ptr<TimeService> service,
     ChronyExecutionPolicy policy, ChronyExecutionChecks checks, std::string* error) {
   if (!ValidateChronyExecutionPolicy(policy, error)) return nullptr;
   if (!service || !checks.files || !checks.snapshot || !checks.process) {
     Fail("verified chrony requires lifecycle and complete inspection authority", error); return nullptr;
   }
   return std::make_unique<Verified>(std::move(service), std::move(policy), std::move(checks));
+}
+std::unique_ptr<TimeService> OwnedReady(std::unique_ptr<Verified> verified,
+    TimeReadinessPolicy readiness, ReadyTimeService::Probe probe, std::string* error) {
+  if (!verified) return nullptr;
+  auto* observer = verified.get();
+  // CreateReadyTimeService owns verified and destroys this borrowing callback
+  // first. The callback never escapes or forms a shared-ownership cycle.
+  auto guarded_probe = [observer, probe=std::move(probe)](const auto& address, auto port,
+      auto timeout, auto* result, auto* diagnostic) {
+    return observer->ProbeOwned(address, port, timeout, result, probe, diagnostic);
+  };
+  return CreateReadyTimeService(std::move(verified), std::move(readiness), std::move(guarded_probe), error);
+}
+}
+std::unique_ptr<TimeService> CreateVerifiedChronyTimeService(std::unique_ptr<TimeService> service,
+    ChronyExecutionPolicy policy, ChronyExecutionChecks checks, std::string* error) {
+  return MakeVerified(std::move(service), std::move(policy), std::move(checks), error);
+}
+std::unique_ptr<TimeService> CreateVerifiedReadyChronyTimeService(std::unique_ptr<TimeService> service,
+    ChronyExecutionPolicy policy, ChronyExecutionChecks checks, TimeReadinessPolicy readiness,
+    ReadyTimeService::Probe probe, std::string* error) {
+  if (!ValidateTimeReadinessPolicy(readiness, error)) return nullptr;
+  if (!probe) { Fail("verified readiness requires an explicit endpoint probe", error); return nullptr; }
+  return OwnedReady(MakeVerified(std::move(service), std::move(policy), std::move(checks), error),
+      std::move(readiness), std::move(probe), error);
 }
 namespace {
 bool MatchingAuthority(const ChronyExecutionPolicy& policy,
@@ -137,7 +204,7 @@ bool MatchingAuthority(const ChronyExecutionPolicy& policy,
   }
   return true;
 }
-std::unique_ptr<TimeService> NativeExecution(ChronyExecutionPolicy policy, std::string* error) {
+std::unique_ptr<Verified> NativeExecution(ChronyExecutionPolicy policy, std::string* error) {
 #if defined(__linux__)
   auto lifecycle = CreateUnitBoundTimeService(policy.unit, {
       .canonical = native::SystemdCanonicalService, .observe = native::SystemdUnitActive,
@@ -173,7 +240,7 @@ std::unique_ptr<TimeService> NativeExecution(ChronyExecutionPolicy policy, std::
       // /proc's Groups record; even an additional root group must be refused.
       return PinChronyProcess(pid, policy.binary, ChronyExecutionArguments(policy), {0, 0, {}}, cgroup, diagnostic);
     }};
-  return CreateVerifiedChronyTimeService(std::move(lifecycle), std::move(policy), std::move(checks), error);
+  return MakeVerified(std::move(lifecycle), std::move(policy), std::move(checks), error);
 #else
   (void)policy;
   Fail("native verified chrony lifecycle requires Linux", error); return nullptr;
@@ -195,7 +262,7 @@ std::unique_ptr<TimeService> CreateNativeReadyChronyTimeService(ChronyExecutionP
   if (!probe) { Fail("chrony readiness requires an explicit owned-endpoint probe", error); return nullptr; }
   auto verified = NativeExecution(std::move(policy), error);
   if (!verified) return nullptr;
-  auto ready = CreateReadyTimeService(std::move(verified), std::move(readiness), std::move(probe), error);
+  auto ready = OwnedReady(std::move(verified), std::move(readiness), std::move(probe), error);
   if (!ready) return nullptr;
   return CreateSystemdAuthorityTimeService(std::move(ready), std::move(authority), error);
 }

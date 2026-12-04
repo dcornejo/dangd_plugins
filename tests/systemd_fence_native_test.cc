@@ -404,11 +404,12 @@ int main(int argc, char** argv) {
         }
         return true;
       };
-      // A wrong endpoint cannot acknowledge readiness, but failure must leave
-      // the real service running until explicit compensation stops it.
+      // A wrong port must exhaust only the owned-binding wait, without sending
+      // a protocol probe. Failure leaves the daemon for explicit compensation.
       auto unready = dang::ntp::CreateNativeReadyChronyTimeService(execution, bound_policy,
           {"127.0.0.1", 124, std::chrono::milliseconds(150)}, probe, &error);
-      if (!unready || unready->SetActive(true, &error) || !live->Active(&live_active, &error) ||
+      if (!unready || unready->SetActive(true, &error) || probes != 0 ||
+          error != "owned readiness binding wait exceeded budget" || !live->Active(&live_active, &error) ||
           !live_active || !unready->SetActive(false, &error) ||
           !live->Active(&live_active, &error) || live_active) return 1;
       ready = dang::ntp::CreateNativeReadyChronyTimeService(execution, bound_policy,
@@ -419,7 +420,7 @@ int main(int argc, char** argv) {
       dang::ntp::NtpReadiness reply;
       if (!probe("127.0.0.1", 123, std::chrono::milliseconds(1000), &reply, &error) ||
           reply.stratum != 8 || !live->Active(&live_active, &error) || !live_active) return 1;
-      std::cout << "PASS: private-network NTP reply has configured stratum 8; wrong endpoint refuses readiness without implicit stop; explicit stop/restart succeeds\n";
+      std::cout << "PASS: retained daemon owns UDP binding around private-network stratum-8 readiness; wrong port never calls protocol probe; explicit stop/restart succeeds\n";
       revoke_mask = true;
       if (ready->SetActive(true, &error) || error.find("competing service " + test.unit) == std::string::npos ||
           !live->Active(&live_active, &error) || !live_active) return 1;

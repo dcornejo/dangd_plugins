@@ -4,6 +4,7 @@
 #pragma once
 #include <cstdint>
 #include <string>
+#include "plugins/common/udp_owner.h"
 namespace dang::native {
 /** Retain the originally inspected process, not merely its numeric PID.
  * Verify rechecks the frozen process/policy against current manager metadata;
@@ -26,5 +27,16 @@ class ProcessIdentity {
    * Clear output on failure. Unknown is an error, never guessed inactivity.
    */
   virtual bool Exited(bool* exited, std::string* error) = 0;
+  /** Optional binding snapshot capability for this same retained process.
+   * Clear output on failure. No process reacquisition, socket data/flag changes
+   * or lifecycle action. Snapshots do not establish exclusivity or namespace/
+   * reply attribution. Unsupported implementations must refuse, not return an
+   * empty successful result. Caller separately brackets full policy validation.
+   */
+  virtual bool ReadUdpBindings(std::vector<UdpBinding>* bindings, std::string* error) {
+    if (bindings) bindings->clear();
+    if (error) *error = "UDP inspection is unavailable for this process identity";
+    return false;
+  }
 };
 }

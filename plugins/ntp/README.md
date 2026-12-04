@@ -419,9 +419,37 @@ VNET ntpd recovery rerun also passes with complete jail/process cleanup.
 This is snapshot provenance, not socket reservation or a retained owner: a child
 can close/unbind after duplication, SO_REUSEPORT competitors are not excluded,
 and returned addresses carry no network-namespace or reply-attribution token.
-The new Linux utility is not yet coupled into ordinary NTP readiness/registration.
-That integration, namespace/response attribution and exclusive endpoint policy
-remain explicit TODO gates. No provider-specific dangd runtime or ABI change.
+The follow-up below couples this utility into explicit verified readiness, not
+ordinary production registration. Namespace/response attribution and exclusive
+endpoint policy remain explicit TODO gates. No provider-specific dangd runtime
+or ABI change.
+
+### Same-process verified readiness (2026-12-04)
+
+`CreateVerifiedReadyChronyTimeService` composes verified lifecycle and readiness.
+The native Linux readiness factory uses the same composition: the retained
+`ProcessIdentity` supplies UDP snapshots before and after the mandatory caller
+probe, with complete manager/process validation around each scan. Unsupported
+identity implementations refuse this optional capability by default; there is
+no fallback to protocol-only readiness or a freshly captured process.
+
+Successful scans without the requested loopback/wildcard binding may retry to
+allow asynchronous socket setup after exec. Permission, churn, exit or metadata
+failure refuses immediately. Binding wait, protocol probe and final inspection
+share one steady-clock budget; the probe receives only the time remaining.
+Late success cannot acknowledge readiness, but kernel calls/callbacks cannot be
+forcibly preempted. Lifecycle, final activity and admission checks have separate
+bounds. A failed activation can leave the daemon running: explicitly stop and
+confirm inactivity/exit before retrying with a fresh identity.
+
+All 26 portable verifier cases pass on Linux and FreeBSD, including unsupported
+inspection, startup delay, lost binding, changed metadata and over-budget reply.
+Three Linux native fixture modes pass with real chronyd in clock-denied policy;
+the private-network readiness mode also proves that a wrong port never invokes
+the protocol probe. These are snapshots, not a retained socket lease, exclusive
+binding policy or attribution of a reply to that process/network namespace.
+Callers still need an independently trusted namespace-aware probe. Ordinary
+production registration, semantic readback and durable recovery remain open.
 
 ## Retained activation authority
 

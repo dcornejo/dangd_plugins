@@ -70,6 +70,18 @@ struct ChronyExecutionChecks {
  */
 std::unique_ptr<TimeService> CreateVerifiedChronyTimeService(std::unique_ptr<TimeService>,
     ChronyExecutionPolicy, ChronyExecutionChecks, std::string* error);
+/** Compose verified execution and readiness with UDP provenance checks on the
+ * same retained identity before/after the caller's mandatory protocol probe.
+ * Missing bindings may be awaited within one shared steady-clock probe budget;
+ * unreadable/unsupported identity or binding inspection refuses immediately.
+ * Full process/manager metadata brackets each scan. No implicit stop/restart,
+ * process reacquisition or default endpoint/namespace authority is supplied.
+ * Binding snapshots are not reservation, exclusivity or response attribution.
+ * The owned wrapper destroys its borrowing probe before the verified lifecycle.
+ */
+std::unique_ptr<TimeService> CreateVerifiedReadyChronyTimeService(std::unique_ptr<TimeService>,
+    ChronyExecutionPolicy, ChronyExecutionChecks, TimeReadinessPolicy,
+    ReadyTimeService::Probe, std::string* error);
 /** Explicit Linux factory over canonical unit-bound lifecycle and outer retained
  * systemd admission. Construction is validation-only. Native checks verify
  * root-owned files, restricted wrapper, unit command/policy and live executable
@@ -100,8 +112,14 @@ std::unique_ptr<TimeService> CreateNativeVerifiedChronyTimeService(ChronyExecuti
  * and inactive confirmation bypass revoked execution/admission checks but retain
  * canonical unit safeguards. The mandatory trusted probe must retain and check
  * endpoint/process/namespace authority independently; no default guessed UDP
- * responder is supplied. Probe and admission budgets are separate, not a total
- * lifecycle deadline. Linux only; no ordinary owner registration or readback.
+ * responder is supplied. The retained Linux process identity must also own a
+ * matching UDP binding before and after that probe. Only successful scans with
+ * no binding retry; inspection failure refuses immediately. Binding wait, probe
+ * and final scan share one steady-clock budget; the callback receives the time
+ * remaining. Overruns refuse acknowledgement but calls cannot be preempted.
+ * Lifecycle, final activity and admission checks have separate bounds, not a
+ * total lifecycle deadline. Snapshots do not reserve/exclusively own endpoints
+ * or attribute replies. Linux only; no ordinary owner registration or readback.
  */
 std::unique_ptr<TimeService> CreateNativeReadyChronyTimeService(ChronyExecutionPolicy,
     SystemdTimeAuthorityPolicy, TimeReadinessPolicy, ReadyTimeService::Probe,

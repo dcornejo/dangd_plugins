@@ -199,8 +199,15 @@ and clear output. Temporary duplicate references briefly extend file/socket
 lifetimes, then close before return. Explicit child-only loopback suites pass
 5/5 on Linux and 4/4 on FreeBSD, including Linux observer capability loss with
 no account/sysctl/service change. All children are reaped. Local 69 and selected
-native 36/36 groups pass; Linux readiness integration, endpoint reservation,
-namespace/response attribution and reuse-port exclusion remain open.
+native 36/36 groups pass. Verified Linux readiness now uses the retained identity's
+optional UDP capability around its mandatory trusted probe, with full process
+checks around each scan. Absent bindings alone may retry; unreadable/unsupported
+inspection refuses. One steady-clock budget covers wait/probe/final scan (no
+forced preemption of calls); lifecycle/admission retain separate bounds. All 26
+verifier cases pass per OS and three clock-denied Linux live modes pass, with
+explicit cleanup and no normal-service/clock/network changes. No new command
+spawning or core provider awareness. Endpoint reservation, namespace/response
+attribution and reuse-port exclusion remain open.
 
 - `example`: no operating-system mutation and no process creation.
 - `kea`: no process creation. Configuration, status, leases, hosts,

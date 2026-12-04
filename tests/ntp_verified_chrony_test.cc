@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 /** @file Explicit chrony execution refusal and compensation hooks, no clocks. */
 #include <gtest/gtest.h>
+#include <thread>
 #include "plugins/ntp/src/verified_chrony_service.h"
 namespace dang::ntp {
 namespace {
@@ -24,6 +25,10 @@ struct State {
   std::vector<bool> requests;
   ChronyExecutionSnapshot snapshot = Snapshot(Policy());
   std::function<void()> during_process;
+  bool sockets_readable = true, sockets_supported = true;
+  unsigned socket_reads = 0;
+  std::vector<native::UdpBinding> bindings{{"127.0.0.1", 123}};
+  std::function<void()> during_socket_read;
 };
 class Identity final : public native::ProcessIdentity {
  public:
@@ -49,6 +54,17 @@ class Identity final : public native::ProcessIdentity {
       return false;
     }
     *exited = !state_->active && !state_->orphan;
+    return true;
+  }
+  bool ReadUdpBindings(std::vector<native::UdpBinding>* bindings, std::string* error) override {
+    ++state_->socket_reads; bindings->clear();
+    if (!state_->sockets_supported) return native::ProcessIdentity::ReadUdpBindings(bindings, error);
+    if (!state_->sockets_readable) {
+      if (error) *error = "socket inspection denied";
+      return false;
+    }
+    *bindings = state_->bindings;
+    if (state_->during_socket_read) state_->during_socket_read();
     return true;
   }
  private:
@@ -352,6 +368,88 @@ TEST(VerifiedChrony, NativeReadyFactoryValidatesBeforeAdmissionOrProbe) {
   EXPECT_EQ(service, nullptr);
 #endif
   EXPECT_EQ(admissions, 0U); EXPECT_EQ(probes, 0U);
+}
+std::unique_ptr<TimeService> OwnedReady(std::shared_ptr<State> state,
+    ReadyTimeService::Probe probe, std::string* error, std::chrono::milliseconds timeout = std::chrono::milliseconds(100)) {
+  return CreateVerifiedReadyChronyTimeService(std::make_unique<Service>(state), Policy(), Checks(state),
+      {"127.0.0.1", 123, timeout}, std::move(probe), error);
+}
+TEST(VerifiedChrony, OwnedBindingProbeConstructionIsPureAndSuccessReadsBeforeAndAfter) {
+  auto state = std::make_shared<State>(); std::string error; unsigned probes = 0;
+  auto ready = OwnedReady(state, [&](const auto&, auto, auto budget, auto* result, auto*) {
+    ++probes; EXPECT_EQ(state->socket_reads, 1U);
+    EXPECT_GT(budget.count(), 0); EXPECT_LE(budget.count(), 100);
+    *result = {0, 8, true}; return true;
+  }, &error);
+  ASSERT_NE(ready, nullptr); EXPECT_EQ(state->processes, 0U); EXPECT_EQ(state->socket_reads, 0U);
+  EXPECT_TRUE(ready->SetActive(true, &error)) << error;
+  EXPECT_EQ(probes, 1U); EXPECT_EQ(state->socket_reads, 2U); EXPECT_EQ(state->processes, 1U);
+  EXPECT_TRUE(ready->SetActive(false, &error)); EXPECT_EQ(state->identities_destroyed, 1U);
+}
+TEST(VerifiedChrony, MissingBindingTimesOutWithoutProtocolProbeOrImplicitStop) {
+  auto state = std::make_shared<State>(); state->bindings.clear();
+  std::string error; unsigned probes = 0;
+  auto ready = OwnedReady(state, [&](const auto&, auto, auto, auto*, auto*) { ++probes; return true; },
+      &error, std::chrono::milliseconds(3));
+  EXPECT_FALSE(ready->SetActive(true, &error)); EXPECT_TRUE(state->active); EXPECT_EQ(probes, 0U);
+  EXPECT_EQ(state->processes, 1U); EXPECT_GT(state->socket_reads, 0U);
+  EXPECT_TRUE(ready->SetActive(false, &error));
+}
+TEST(VerifiedChrony, InspectionFailureNeverRetriesOrCallsProtocolProbe) {
+  auto state = std::make_shared<State>(); state->sockets_readable = false;
+  std::string error; unsigned probes = 0;
+  auto ready = OwnedReady(state, [&](const auto&, auto, auto, auto*, auto*) { ++probes; return true; }, &error);
+  EXPECT_FALSE(ready->SetActive(true, &error)); EXPECT_EQ(error, "socket inspection denied");
+  EXPECT_EQ(probes, 0U); EXPECT_EQ(state->socket_reads, 1U); EXPECT_TRUE(state->active);
+  EXPECT_TRUE(ready->SetActive(false, &error));
+}
+TEST(VerifiedChrony, UnsupportedSocketCapabilityCannotFallBackToProtocolOnlyReadiness) {
+  auto state = std::make_shared<State>(); state->sockets_supported = false;
+  std::string error; unsigned probes = 0;
+  auto ready = OwnedReady(state, [&](const auto&, auto, auto, auto*, auto*) { ++probes; return true; }, &error);
+  EXPECT_FALSE(ready->SetActive(true, &error)); EXPECT_TRUE(state->active);
+  EXPECT_EQ(error, "UDP inspection is unavailable for this process identity");
+  EXPECT_EQ(probes, 0U); EXPECT_EQ(state->socket_reads, 1U);
+  EXPECT_TRUE(ready->SetActive(false, &error));
+}
+TEST(VerifiedChrony, LostBindingAfterValidResponseRefusesUntilExplicitCompensation) {
+  auto state = std::make_shared<State>(); std::string error;
+  auto ready = OwnedReady(state, [state](const auto&, auto, auto, auto* reply, auto*) {
+    *reply = {0, 8, true}; state->bindings.clear(); return true;
+  }, &error);
+  EXPECT_FALSE(ready->SetActive(true, &error)); EXPECT_TRUE(state->active);
+  EXPECT_EQ(error, "owned process lost readiness UDP binding");
+  EXPECT_EQ(state->processes, 1U); EXPECT_EQ(state->identities_destroyed, 0U);
+  EXPECT_TRUE(ready->SetActive(false, &error));
+}
+TEST(VerifiedChrony, MetadataChangeInsideSocketInspectionPreventsProtocolProbe) {
+  auto state = std::make_shared<State>(); std::string error; unsigned probes = 0;
+  state->during_socket_read = [state=state.get()] { state->snapshot.unit.main_pid = 43; };
+  auto ready = OwnedReady(state, [&](const auto&, auto, auto, auto*, auto*) { ++probes; return true; }, &error);
+  EXPECT_FALSE(ready->SetActive(true, &error)); EXPECT_TRUE(state->active); EXPECT_EQ(probes, 0U);
+  EXPECT_EQ(state->processes, 1U); EXPECT_EQ(state->identities_destroyed, 0U);
+  EXPECT_TRUE(ready->SetActive(false, &error));
+}
+TEST(VerifiedChrony, BindingAppearsDuringWaitWithoutRecaptureOrExtraProbe) {
+  auto state = std::make_shared<State>(); state->bindings.clear();
+  state->during_socket_read = [state=state.get()] { state->bindings = {{"127.0.0.1", 123}}; };
+  std::string error; unsigned probes = 0;
+  auto ready = OwnedReady(state, [&](const auto&, auto, auto, auto* reply, auto*) {
+    ++probes; *reply = {0, 8, true}; return true;
+  }, &error);
+  EXPECT_TRUE(ready->SetActive(true, &error)) << error;
+  EXPECT_EQ(probes, 1U); EXPECT_EQ(state->processes, 1U); EXPECT_GE(state->socket_reads, 3U);
+  EXPECT_TRUE(ready->SetActive(false, &error));
+}
+TEST(VerifiedChrony, ProbeOverrunCannotAcknowledgeOtherwiseValidOwnership) {
+  auto state = std::make_shared<State>(); std::string error;
+  auto ready = OwnedReady(state, [](const auto&, auto, auto, auto* reply, auto*) {
+    std::this_thread::sleep_for(std::chrono::milliseconds(8));
+    *reply = {0, 8, true}; return true;
+  }, &error, std::chrono::milliseconds(5));
+  EXPECT_FALSE(ready->SetActive(true, &error)); EXPECT_TRUE(state->active);
+  EXPECT_NE(error.find("budget"), std::string::npos);
+  EXPECT_TRUE(ready->SetActive(false, &error));
 }
 }
 }

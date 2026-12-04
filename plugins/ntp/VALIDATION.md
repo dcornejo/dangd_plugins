@@ -1355,3 +1355,52 @@ continuous ownership. The new Linux utility is not yet coupled to ordinary NTP
 readiness/registration. That integration, exclusivity/attribution, semantic
 readback and production/durable ownership remain open. No per-plugin dangd code
 or public plugin ABI extension.
+
+## Same-process verified readiness integration (2026-12-04)
+
+The explicit verified-ready composition and native Linux readiness factory now
+require matching UDP binding snapshots from the same retained process token
+before and after the caller's mandatory trusted protocol probe. Complete manager/
+process checks bracket each scan. Successful absent-binding scans alone may wait
+for asynchronous startup; denied, unsupported, changing or exited inspection
+refuses immediately. Wait/probe/final scan share a steady-clock guard budget;
+over-budget replies refuse acknowledgement, but calls cannot be forcibly
+preempted and lifecycle/admission/final-activity checks retain separate bounds.
+
+Full local build/CTest passes **69/69 groups**. Existing native scratch trees
+pass **36/36 selected groups each**, with reports in
+`build/ntp-owned-readiness-results.xml`:
+
+```sh
+ctest --output-on-failure --output-junit ntp-owned-readiness-results.xml \
+  -R '^(rfc9249_|native_process_|native_persistent_service_fence_policy|native_udp_owner)'
+./ntp_verified_chrony_test --gtest_brief=1
+```
+
+The verifier executable passes **26/26 cases on both native OSes** (eight new
+cases). New coverage includes pure construction, before/after success, absent
+binding timeout, immediate inspection failure, unsupported capability refusal,
+binding loss after a valid reply, metadata change within inspection, asynchronous
+binding appearance without recapture, and a probe exhausting its shared budget.
+Unsupported-capability refusal is separate from the inspection-failure case.
+
+On Linux, all three privileged `systemd_fence_native_test` modes pass: no daemon,
+`--chronyd`, and `--chronyd-readiness`, using the retained extracted Debian
+chronyd staged in a unique root-owned executable directory. The readiness mode
+uses only private network namespace loopback; chronyd runs with `-x` and no
+CAP_SYS_TIME. It verifies actual stratum-8 replies with same-process binding
+checks, wrong-port timeout without invoking the protocol probe, post-reply mask
+loss, daemon replacement, explicit stop/re-admission and wrapper-revoked cleanup.
+The strengthened wrong-port assertion was rerun successfully. All fixture units,
+masks, daemons and staged executable directories were removed. Normal timesyncd
+remains active and chrony inactive. No host clock, normal service settings,
+LAN/management interface or Proxmox changes.
+
+FreeBSD validates portable injected composition here, not Linux pidfd/native
+factory support. Prior explicit root socket and real FreeBSD VNET results remain
+separately dated above; they were not rerun for this integration checkpoint.
+Snapshot binding ownership is not reservation, SO_REUSEPORT exclusion or reply/
+network-namespace attribution. Independent trusted probe authority, atomic
+bootstrap association, mutable execution fencing, semantic readback, ordinary
+production ownership and durable recovery remain open. No per-plugin dangd code
+or public plugin ABI change.
