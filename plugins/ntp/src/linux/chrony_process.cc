@@ -61,6 +61,12 @@ class Identity final : public native::ProcessIdentity {
                         O_RDONLY | O_DIRECTORY | O_CLOEXEC | O_NOFOLLOW)},
         expected_{open(executable.c_str(), O_RDONLY | O_CLOEXEC | O_NOFOLLOW)},
         cgroup_identity_(std::move(cgroup_identity)) {}
+  bool RetainNetwork(std::string* error) {
+    if (network_identity_) return Fail("chrony network namespace already retained", error);
+    if (!Alive(error)) return false;
+    network_identity_ = native::PinLinuxProcessNetworkNamespace(directory_.fd, error);
+    return network_identity_ && Alive(error);
+  }
   bool Verify(std::uint32_t pid, const std::string& cgroup,
               std::string* error) override {
     if (error) error->clear();
@@ -68,6 +74,7 @@ class Identity final : public native::ProcessIdentity {
       return Fail("retained chrony process metadata changed", error);
     if (!Alive(error)) return false;
     if (!cgroup_identity_->Verify(error)) return false;
+    if (!Network(error)) return false;
     // The procfs exe link is intentionally followed, unlike configured paths.
     Fd actual{openat(directory_.fd, "exe", O_RDONLY | O_CLOEXEC)};
     Fd named{open(executable_.c_str(), O_RDONLY | O_CLOEXEC | O_NOFOLLOW)};
@@ -95,9 +102,9 @@ class Identity final : public native::ProcessIdentity {
                   error);
     if (!native::ValidateLinuxProcCredentials(status, credentials_, error))
       return false;
-    // This explicit deployment profile shares the trusted inspector's user/PID
-    // namespaces. Network isolation is independent and intentionally not
-    // compared.
+    // This explicit profile shares the trusted inspector's user/PID namespaces.
+    // Network namespace need not match that inspector (private isolation is
+    // allowed); Network() instead compares it to the original retained object.
     Fd reference{open("/proc/thread-self", O_RDONLY | O_DIRECTORY | O_CLOEXEC)};
     if (!native::ValidateLinuxProcessNamespaces(directory_.fd, reference.fd,
                                                 error))
@@ -107,7 +114,7 @@ class Identity final : public native::ProcessIdentity {
       return Fail("cannot read process cgroup snapshot", error);
     if (!native::ValidateLinuxUnifiedCgroup(membership, cgroup_, error))
       return false;
-    return cgroup_identity_->Verify(error) && Alive(error);
+    return Network(error) && cgroup_identity_->Verify(error) && Alive(error);
   }
   bool Exited(bool* exited, std::string* error) override {
     if (error) error->clear();
@@ -129,15 +136,19 @@ class Identity final : public native::ProcessIdentity {
     if (error) error->clear();
     if (!bindings) return Fail("missing retained UDP binding output", error);
     bindings->clear();
-    if (!Alive(error) || !cgroup_identity_->Verify(error)) return false;
+    if (!Alive(error) || !cgroup_identity_->Verify(error) || !Network(error)) return false;
     std::vector<native::UdpBinding> observed;
     if (!native::ReadOwnedUdpBindings({process_.fd, static_cast<pid_t>(pid_)}, &observed, error) ||
-        !cgroup_identity_->Verify(error) || !Alive(error)) return false;
+        !Network(error) || !cgroup_identity_->Verify(error) || !Alive(error)) return false;
     *bindings = std::move(observed);
     return true;
   }
 
  private:
+  bool Network(std::string* error) {
+    if (!network_identity_) return Fail("chrony network namespace is not retained", error);
+    return network_identity_->Verify(directory_.fd, error);
+  }
   bool Alive(std::string* error) {
     if (process_.fd < 0 || directory_.fd < 0 || expected_.fd < 0)
       return Fail("cannot retain chrony process identity", error);
@@ -153,6 +164,7 @@ class Identity final : public native::ProcessIdentity {
   const std::string cgroup_;
   Fd process_, directory_, expected_;
   std::unique_ptr<native::CgroupIdentity> cgroup_identity_;
+  std::unique_ptr<native::ProcessNetworkNamespaceIdentity> network_identity_;
 };
 }  // namespace
 std::unique_ptr<native::ProcessIdentity> PinChronyProcess(
@@ -174,7 +186,7 @@ std::unique_ptr<native::ProcessIdentity> PinChronyProcess(
   auto identity =
       std::make_unique<Identity>(pid, executable, arguments, credentials,
                                  expected_cgroup, std::move(cgroup_identity));
-  if (!identity->Verify(pid, expected_cgroup, error)) return nullptr;
+  if (!identity->RetainNetwork(error) || !identity->Verify(pid, expected_cgroup, error)) return nullptr;
   return identity;
 }
 bool ValidateChronyProcess(std::uint32_t pid, const std::string& executable,

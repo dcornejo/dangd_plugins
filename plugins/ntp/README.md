@@ -451,6 +451,31 @@ binding policy or attribution of a reply to that process/network namespace.
 Callers still need an independently trusted namespace-aware probe. Ordinary
 production registration, semantic readback and durable recovery remain open.
 
+### Retained Linux network namespace continuity (2026-12-04)
+
+The Linux process token now holds a genuine ns/net descriptor for its full
+lifetime. The shared `PinLinuxProcessNetworkNamespace` contract compares native
+namespace type and device/inode identity to that fixed object, never a refreshed
+baseline or textual symlink. Both process verification and UDP inspection check
+continuity before and after their work. Unreadable, changed or unsupported
+inspection fails closed. Destruction closes the reference only: it does not
+enter namespaces, stop the process or perform recovery. A retained handle can
+keep namespace resources alive after process exit until explicit token release.
+
+All 10 Linux namespace cases pass with explicit root execution, including a
+disposable child changing its own network namespace after capture. Repeated
+verification refuses without adopting it; the original namespace remains pinned.
+Borrowed-directory closure, wrong descriptor kinds and process exit are covered.
+FreeBSD passes three portable/refusal cases; this is not native FreeBSD namespace
+support. The inspector's namespace, interfaces and clock are unchanged.
+
+This narrows observed drift only. The caller must establish the intended initial
+namespace context; the process may hold sockets created in another namespace.
+Migration away and back between checks is not fenced. Reply attribution,
+endpoint exclusivity (including reuse-port listeners), semantic readback and
+production/durable ownership remain open. No per-plugin dangd behavior or ABI
+extension is required.
+
 ## Retained activation authority
 
 `AuthorityTimeService` owns a lifecycle/readiness composition and a read-only

@@ -9,6 +9,18 @@ All notable changes to the external dangd plugin collection are recorded here.
 
 ### Changed
 
+- Retain the Linux process network namespace object alongside chronyd's existing
+  process/cgroup identity. Native nsfs type/inode checks bracket process and UDP
+  inspection; observed drift or unreadable metadata refuses without resetting
+  the baseline. The shared helper is read-only, descriptor-owned and unavailable
+  outside Linux. Local 69 groups and 36 selected groups per Linux/FreeBSD pass;
+  Linux root namespace suite passes 10/10, including child-only namespace drift,
+  and FreeBSD refusal suite passes 3/3. No namespace entry or network mutation in
+  the inspector. Initial namespace policy, socket creation namespace, reply
+  attribution, exclusivity and continuous migration fencing remain separate.
+  Full native builds/CTest also pass: Linux 75/75 and FreeBSD 72/72. All three
+  Linux clock-denied live regression modes pass with explicit cleanup.
+
 - Coupled verified chrony readiness to UDP binding snapshots from the same
   retained process identity before/after the mandatory trusted protocol probe.
   Full manager/process checks bracket each scan. Only successful absent-binding

@@ -1404,3 +1404,46 @@ network-namespace attribution. Independent trusted probe authority, atomic
 bootstrap association, mutable execution fencing, semantic readback, ordinary
 production ownership and durable recovery remain open. No per-plugin dangd code
 or public plugin ABI change.
+
+## Retained Linux process network namespace (2026-12-04)
+
+The shared `PinLinuxProcessNetworkNamespace` helper pins a genuine process ns/net
+object and verifies native namespace type and device/inode identity without
+refreshing its baseline. The Linux chrony process token retains it alongside
+pidfd/proc/executable/cgroup identity and checks continuity around both process
+verification and UDP inspection. Failures retain the baseline for explicit
+recovery; destruction closes the descriptor without entering a namespace.
+
+Local full build/CTest passes **69/69 groups**. Selected native CTest passes
+**36/36 on both Linux and FreeBSD**, with reports in the existing scratch trees'
+`build/ntp-network-identity-results.xml`. Explicit Linux root execution of
+`process_namespaces_test --gtest_brief=1` passes **10/10, without skips**. Four
+new cases cover invalid/borrowed input, baseline lifetime after closing the
+original process directory, wrong descriptor kinds, exited-child refusal and
+post-capture child-only namespace drift. Repeated drift checks refuse without
+refresh, while the original namespace still matches and the child remains live
+until released/reaped. No parent namespace entry, sockets, interfaces or daemon
+are involved in this negative fixture. FreeBSD passes **3/3 refusal cases**;
+there is no native Linux namespace functionality on that platform.
+
+All three Linux privileged systemd fixture modes pass again, including real
+chronyd with clock denial, private-network stratum-8 readiness, zero-probe wrong-
+port refusal, mask loss, process replacement and explicit stop/restart cleanup.
+Those are live regressions, not a chronyd namespace-migration injection: drift
+injection is in the shared helper's disposable-child test. Fixture masks/units,
+daemons and the staged executable directory are removed; normal timesyncd stays
+active and chrony inactive. No clocks, normal service settings, LAN/management
+interfaces or Proxmox changes.
+
+This closes observed namespace-object continuity after capture only. Intended
+initial namespace policy, socket-creation namespace (which can differ from the
+process's current namespace), per-reply attribution, exclusive endpoints,
+continuous move-away-and-back fencing, normal registration and durable recovery
+remain open. No per-plugin dangd runtime code or public plugin ABI extension.
+
+The subsequent full native builds also pass, followed by **75/75 CTest groups
+on Linux** and **72/72 on FreeBSD**. Reports are retained in the same scratch
+trees as `build/ntp-network-full-results.xml`. Existing Linux RIB copy/initializer
+warnings were observed outside this change; no new namespace-helper warning was
+reported. The namespace descriptor intentionally keeps its object/resources
+alive until token release; it is not an endpoint reservation.

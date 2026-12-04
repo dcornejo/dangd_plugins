@@ -100,9 +100,11 @@ std::unique_ptr<TimeService> CreateVerifiedReadyChronyTimeService(std::unique_pt
  * cgroup views must initially be compatible. The native token pins the genuine
  * cgroup-v2 root/leaf and reader namespace, refusing path recreation or namespace
  * drift; it does not establish atomic manager association or prevent migration.
- * Mount/network namespace,
- * NTP readiness and state readback are not attested. Callers retain recovery
- * and explicit shutdown obligations.
+ * The captured process network namespace is retained and checked for observed
+ * drift around verification/socket inspection, but intended initial namespace
+ * policy and socket-creation namespace/reply attribution remain independent.
+ * Mount namespace, NTP readiness and state readback are not attested here.
+ * Callers retain recovery and explicit shutdown obligations.
  */
 std::unique_ptr<TimeService> CreateNativeVerifiedChronyTimeService(ChronyExecutionPolicy,
     SystemdTimeAuthorityPolicy, std::string* error);

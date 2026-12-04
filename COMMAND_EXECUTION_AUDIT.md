@@ -209,6 +209,18 @@ explicit cleanup and no normal-service/clock/network changes. No new command
 spawning or core provider awareness. Endpoint reservation, namespace/response
 attribution and reuse-port exclusion remain open.
 
+The retained Linux process token additionally pins genuine ns/net identity and
+rechecks its type/device/inode before/after process and socket inspection. No
+setns/unshare, subprocess, textual link parsing or host setting change is used
+by provider code. An explicit root test alone unshares a disposable child's
+network namespace; repeated inspection refuses without refreshing the baseline,
+and the parent remains in its original namespace. The child is released/reaped.
+Linux namespace suite 10/10 and FreeBSD refusal suite 3/3 pass; 69 local and 36
+selected groups per native OS pass. Captured namespace continuity does not prove
+intended initial context, socket creation namespace, replies or exclusivity.
+Full native builds/CTest additionally pass Linux 75/75 and FreeBSD 72/72, with
+all three Linux clock-denied live modes passing and test resources removed.
+
 - `example`: no operating-system mutation and no process creation.
 - `kea`: no process creation. Configuration, status, leases, hosts,
   statistics, and HA operations use Kea's authenticated control socket.

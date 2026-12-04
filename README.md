@@ -283,6 +283,9 @@ only with one another. Packaging does not weaken dangd's duplicate-owner check.
   clock-denied Linux live readiness/compensation passes. This is not production
   endpoint authority: exclusivity, network-namespace and response attribution
   remain outstanding.
+  The Linux token also retains its captured network namespace object, refusing
+  observed drift around process/socket inspection. This is continuity after
+  capture, not intended namespace policy or socket/reply attribution.
 
 - `ntp` has a pinned, schema-validated RFC 9249
   `ietf-ntp@2022-07-05` foundation, a side-effect-free configuration parser and
