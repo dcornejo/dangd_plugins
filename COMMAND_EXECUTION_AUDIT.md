@@ -191,6 +191,16 @@ Default unprivileged CTest skips those three root-only cases. FreeBSD/macOS pass
 eight parser/refusal cases; 69 local/34 per-native-OS groups and all three Linux
 live fixture modes pass. Initial association, continuous migration fencing and
 endpoint attribution/exclusivity remain independent requirements.
+Shared UDP inspection now supports Linux through bounded genuine pidfd fdinfo,
+native fd enumeration, pidfd_getfd and socket type/domain/protocol/name queries.
+No readlink/ss/netstat/lsof helper, /proc/net/udp fallback, socket-data read or
+shared-status-flag mutation occurs. Permission/churn/exit/identity failures refuse
+and clear output. Temporary duplicate references briefly extend file/socket
+lifetimes, then close before return. Explicit child-only loopback suites pass
+5/5 on Linux and 4/4 on FreeBSD, including Linux observer capability loss with
+no account/sysctl/service change. All children are reaped. Local 69 and selected
+native 36/36 groups pass; Linux readiness integration, endpoint reservation,
+namespace/response attribution and reuse-port exclusion remain open.
 
 - `example`: no operating-system mutation and no process creation.
 - `kea`: no process creation. Configuration, status, leases, hosts,

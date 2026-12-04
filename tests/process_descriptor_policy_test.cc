@@ -33,4 +33,22 @@ TEST(ProcessDescriptorPolicy, RejectsOrdinaryFileAndUnsupportedSignal) {
   EXPECT_GE(fcntl(fd, F_GETFD), 0);
   close(fd);
 }
+TEST(ProcessDescriptorPolicy, PidfdIdentityRequiresOneExactPositivePid) {
+  std::string error = "stale";
+  EXPECT_TRUE(ValidateLinuxPidfdIdentity("pos:0\nPid:\t42\nNSpid:\t42\n", 42, &error));
+  EXPECT_TRUE(error.empty());
+  EXPECT_TRUE(ValidateLinuxPidfdIdentity("Pid: 42 \t", 42, nullptr));
+  for (const auto* text : {"", "Pid:\n", "NSpid:42\n", "Pid:42\nPid:42\n",
+       "Pid:0\n", "Pid:-1\n", "Pid:+42\n", "Pid:43\n", "Pid:42 43\n",
+       "Pid:42junk\n", "Pid:42\r\n", "Pid:999999999999999999999999\n"})
+    EXPECT_FALSE(ValidateLinuxPidfdIdentity(text, 42, &error));
+}
+TEST(ProcessDescriptorPolicy, PidfdIdentityBoundsAndDiagnosticsNeverEchoContents) {
+  std::string error;
+  EXPECT_FALSE(ValidateLinuxPidfdIdentity("Pid:42\n", -1, &error));
+  EXPECT_FALSE(ValidateLinuxPidfdIdentity("Pid:42\n" + std::string(65536, 'x'), 42, &error));
+  EXPECT_FALSE(ValidateLinuxPidfdIdentity(std::string("Pid:42\n") + '\0', 42, &error));
+  EXPECT_FALSE(ValidateLinuxPidfdIdentity("Pid:private-secret\n", 42, &error));
+  EXPECT_EQ(error.find("private-secret"), std::string::npos);
+}
 }  // namespace dang::native

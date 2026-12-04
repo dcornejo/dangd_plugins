@@ -7,7 +7,9 @@
 #include <string>
 #include <vector>
 namespace dang::native {
-/** Caller-owned child reference. PID is for reaping/debugging, never signaling. */
+/** Caller-owned child reference. PID is for reaping/read-only metadata/debugging,
+ * never signaling; authority comes from the retained native descriptor.
+ */
 struct LaunchedProcess {
   int descriptor = -1;
   pid_t pid = -1;

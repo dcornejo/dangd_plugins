@@ -754,6 +754,15 @@ if(BUILD_TESTING)
   target_link_libraries(udp_owner_test PRIVATE GTest::gtest_main)
   target_compile_options(udp_owner_test PRIVATE -Wall -Wextra -Wpedantic -Wconversion -Wshadow)
   add_test(NAME native_udp_owner COMMAND udp_owner_test)
+  if(CMAKE_SYSTEM_NAME STREQUAL "Linux" OR CMAKE_SYSTEM_NAME STREQUAL "FreeBSD")
+    add_executable(udp_owner_native_test tests/udp_owner_native_test.cc
+      plugins/common/udp_owner.cc plugins/common/process_descriptor.cc plugins/common/process_release.cc)
+    target_compile_features(udp_owner_native_test PRIVATE cxx_std_20)
+    target_include_directories(udp_owner_native_test PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
+    target_link_libraries(udp_owner_native_test PRIVATE GTest::gtest_main)
+    target_compile_options(udp_owner_native_test PRIVATE -Wall -Wextra -Wpedantic -Wconversion -Wshadow)
+    add_test(NAME native_udp_owner_contract COMMAND udp_owner_native_test)
+  endif()
   add_executable(ntp_authority_time_service_test tests/ntp_authority_time_service_test.cc
     plugins/ntp/src/authority_time_service.cc plugins/ntp/src/ready_time_service.cc
     plugins/ntp/src/ntp_readiness.cc)

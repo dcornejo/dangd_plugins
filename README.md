@@ -244,6 +244,10 @@ only with one another. Packaging does not weaken dangd's duplicate-owner check.
   also pinned; same-path recreation or reader namespace drift refuses. This is
   not full endpoint/process authority or production
   readiness; bootstrap association and mutable execution metadata remain separate.
+  Shared UDP binding inspection now also supports Linux retained pidfds, with
+  native IPv4/IPv6 ownership/refusal tests on Linux and FreeBSD. This is a
+  provenance foundation, not yet a Linux production readiness/endpoint guard;
+  exclusivity, network-namespace and response attribution remain outstanding.
 
 - `ntp` has a pinned, schema-validated RFC 9249
   `ietf-ntp@2022-07-05` foundation, a side-effect-free configuration parser and

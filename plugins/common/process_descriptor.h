@@ -4,7 +4,17 @@
 #define DANG_PLUGINS_COMMON_PROCESS_DESCRIPTOR_H_
 #include <chrono>
 #include <string>
+#include <string_view>
+#include <sys/types.h>
 namespace dang::native {
+/** Pure bounded validation of exactly one positive Pid record in Linux pidfd
+ * fdinfo against the caller's expected procfs-visible PID. Other keys are ignored;
+ * missing/duplicate/malformed/mismatched identities refuse without echoing data.
+ * Caller supplies genuine kernel fdinfo and separately validates descriptor type,
+ * lifetime and liveness. This parser never acquires process authority itself.
+ */
+[[nodiscard]] bool ValidateLinuxPidfdIdentity(std::string_view snapshot,
+    pid_t expected, std::string* error);
 /** Explicit signals supported by a retained Linux pidfd/FreeBSD procdesc. */
 enum class ProcessSignal { kTerminate, kKill };
 /**

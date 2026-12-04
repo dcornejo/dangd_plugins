@@ -9,6 +9,19 @@ All notable changes to the external dangd plugin collection are recorded here.
 
 ### Changed
 
+- Extended shared retained-process UDP binding inspection to Linux using genuine
+  pidfd identity metadata, bounded descriptor enumeration, pidfd_getfd and native
+  socket queries. Reject forged PID pairs, exit, permission denial, descriptor
+  churn and unsupported kernels without an empty-success or shell/socket-table
+  fallback. Added portable PID identity grammar tests and root-only IPv4/IPv6
+  loopback fixtures: Linux 5/5, FreeBSD 4/4 with cleanup, including a child-only
+  restricted inspector on Linux. Local 69 groups and 36 selected groups per native
+  OS pass; real FreeBSD clock-denied ntpd rollback/recovery still passes with jail
+  cleanup. No socket data/flags, normal services, clocks or networks are changed.
+  Temporary duplicates briefly extend file/socket lifetimes and are closed before
+  return. This supplies provenance snapshots, not endpoint exclusivity, namespace/
+  response attribution or Linux production readiness integration. No dangd ABI change.
+
 - Added shared retained Linux cgroup-v2 directory identity: pin genuine kernel
   root/leaf and reader cgroup namespace handles, walk canonical components without
   symlinks, and refuse missing/recreated paths or reader namespace drift. The NTP

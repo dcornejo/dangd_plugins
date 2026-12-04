@@ -388,6 +388,41 @@ portable parser/invalid-policy/unsupported-path cases. All 69 local groups,
 pass. Empty cgroups, test daemons/units/masks and staged executables are cleaned.
 Ordinary services, clocks, management networking and dangd runtime/ABI are unchanged.
 
+### Linux UDP binding provenance foundation (2026-12-03)
+
+The shared `ReadOwnedUdpBindings` helper now supports Linux as well as FreeBSD.
+It validates the exact retained pidfd/PID pair through genuine kernel fdinfo,
+checks native descriptor type/liveness, enumerates at most 4096 process descriptors,
+duplicates them through pidfd_getfd, and queries IPv4/IPv6 UDP local bindings with
+native socket APIs. It never reads socket data, changes shared flags or invokes
+a shell/readlink/ss/netstat/lsof helper. The fdinfo parser is bounded to 64 KiB,
+requires one exact positive Pid record and never echoes contents in diagnostics.
+
+Kernel pidfd_getfd/ptrace inspection permission and a trusted procfs view are
+required. Unavailable support, permission denial, descriptor churn, malformed
+metadata, a forged PID pair or process exit refuses and clears output; there is
+no empty-success or /proc/net/udp fallback. Operators must not weaken a host's
+ptrace policy automatically to make this check pass. Descriptor/metadata bounds
+are not hard wall-clock preemption of kernel calls. All temporary duplicates
+are closed before return, but briefly extend underlying socket/file lifetimes.
+
+Five explicit Linux root cases and four FreeBSD root cases pass with disposable
+children binding only IPv4/IPv6 loopback ephemeral ports. They cover actual
+binding ownership, wrong ports, forged PID refusal, ordinary-fd refusal, process
+exit and borrowed-handle/process preservation. Linux additionally drops only a
+disposable observer child's capabilities against a nondumpable fixture child;
+inspection must refuse, while the original privileged parent still succeeds.
+Default unprivileged CTest skips permission-sensitive socket cases. All 69 local
+groups and 36 selected groups per Linux/FreeBSD pass; FreeBSD's real clock-denied
+VNET ntpd recovery rerun also passes with complete jail/process cleanup.
+
+This is snapshot provenance, not socket reservation or a retained owner: a child
+can close/unbind after duplication, SO_REUSEPORT competitors are not excluded,
+and returned addresses carry no network-namespace or reply-attribution token.
+The new Linux utility is not yet coupled into ordinary NTP readiness/registration.
+That integration, namespace/response attribution and exclusive endpoint policy
+remain explicit TODO gates. No provider-specific dangd runtime or ABI change.
+
 ## Retained activation authority
 
 `AuthorityTimeService` owns a lifecycle/readiness composition and a read-only

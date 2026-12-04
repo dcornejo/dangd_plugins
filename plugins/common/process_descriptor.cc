@@ -13,6 +13,7 @@
 #endif
 #include <cerrno>
 #include <cstring>
+#include <charconv>
 namespace dang::native {
 namespace {
 bool Fail(const char* text, std::string* error) {
@@ -49,6 +50,34 @@ bool ValidTimeout(std::chrono::milliseconds timeout, std::string* error) {
          Fail("process exit timeout must be between 0 and 30000 ms", error);
 }
 }  // namespace
+bool ValidateLinuxPidfdIdentity(std::string_view snapshot, pid_t expected,
+    std::string* error) {
+  if (error) error->clear();
+  if (expected <= 0 || snapshot.empty() || snapshot.size() > 65536 ||
+      snapshot.find('\0') != std::string_view::npos)
+    return Fail("invalid pidfd identity snapshot or expected PID", error);
+  bool found = false;
+  while (!snapshot.empty()) {
+    const auto end = snapshot.find('\n');
+    auto line = snapshot.substr(0, end);
+    if (line.starts_with("Pid:")) {
+      if (found) return Fail("duplicate pidfd identity record", error);
+      found = true; line.remove_prefix(4);
+      const auto first = line.find_first_not_of(" \t");
+      if (first == std::string_view::npos) return Fail("missing pidfd PID value", error);
+      line.remove_prefix(first);
+      line = line.substr(0, line.find_last_not_of(" \t") + 1);
+      pid_t value = -1;
+      const auto parsed = std::from_chars(line.data(), line.data() + line.size(), value);
+      if (parsed.ec != std::errc{} || parsed.ptr != line.data() + line.size() ||
+          value <= 0 || value != expected)
+        return Fail("pidfd identity does not match the expected PID", error);
+    }
+    if (end == std::string_view::npos) break;
+    snapshot.remove_prefix(end + 1);
+  }
+  return found || Fail("missing pidfd identity record", error);
+}
 bool ProcessDescriptorAlive(int fd, bool* alive, std::string* error) {
   if (!alive) return Fail("missing process-state output", error);
   *alive = false;

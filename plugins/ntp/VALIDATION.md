@@ -1298,3 +1298,60 @@ after capture, not atomic initial manager/process/cgroup association, migration
 between observations, privileged outsider exclusion, endpoint authority, semantic
 readback, normal owner registration/unload or durable recovery. No provider-
 specific dangd behavior or public plugin ABI extension.
+
+## Shared Linux UDP binding inspection foundation (2026-12-03)
+
+Extended `ReadOwnedUdpBindings` from FreeBSD-only metadata inspection to Linux
+retained pidfds. A pure bounded fdinfo parser requires one matching positive Pid
+record; the native path checks genuine procfs, descriptor type and liveness,
+enumerates at most 4096 target descriptors, and queries duplicates obtained from
+[pidfd_getfd](https://www.man7.org/linux/man-pages/man2/pidfd_getfd.2.html).
+Native socket type/domain/protocol/local-address queries filter IPv4/IPv6 UDP.
+No socket payload, shared file offset/status flags, process lifecycle or network
+configuration is changed. Temporary duplicate references can briefly extend
+socket/file lifetimes, and are closed before return.
+
+Permission denial, unsupported calls, malformed identity, descriptor churn,
+forged PID pairs and exit refuse with cleared output, never empty-success or a
+shell/socket-table fallback. Trusted procfs/namespace provenance and kernel
+inspection permission remain deployment requirements, not automatically repaired
+host settings. Added two portable fdinfo cases covering exact identity, bounds,
+duplicate/malformed/missing fields and diagnostic hygiene; the descriptor policy
+suite now has five cases. Fixed an initial Linux-only constructor shadow warning.
+
+Final full local build/CTest passes **69/69 groups**. The broadened native filter
+includes existing UDP matching and the new native contract group:
+
+```sh
+ctest --output-on-failure --output-junit ntp-udp-owner-results.xml \
+  -R '^(rfc9249_|native_process_|native_persistent_service_fence_policy|native_udp_owner)'
+sudo ./udp_owner_native_test
+```
+
+Both scratch trees pass **36/36 selected groups**. Explicit root socket suites
+pass **5/5 on Linux** and **4/4 on FreeBSD**, without skips: ordinary-fd refusal
+and borrowed-handle preservation, exact-child IPv4/IPv6 ephemeral loopback
+bindings and continued activity, forged PID refusal without stopping the actual
+child, and exited-child refusal clearing stale output. Linux also marks only a
+fixture child nondumpable and drops only a separate observer child's capabilities;
+that observer must refuse inspection, while the original privileged parent still
+succeeds. No account, ptrace sysctl, global capability or service policy changed.
+Unprivileged CTest deliberately skips the permission-sensitive socket fixtures.
+All fixture children/sockets are released/reaped through exact owned references.
+Native reports remain in the prior scratch `build/ntp-udp-owner-results.xml` paths.
+
+The real FreeBSD base-ntpd private-VNET regression also passes binding provenance,
+wrong-port/forged-PID refusal, ordered apply/rollback, readiness compensation,
+recovery retry, removal/restore and persistent owner/dependency lifetime checks.
+The daemon/helper are stopped/reaped and the private VNET jail removed; final
+`jls -n` is empty. No normal time service, clock, LAN/management interface or
+Proxmox setting was changed. The Linux clock-daemon live fixture was not rerun
+for this common-helper change; earlier live evidence remains separately dated.
+
+This is socket provenance at snapshot/duplication time, not a retained endpoint
+lease, SO_REUSEPORT exclusion, response attribution or network-namespace identity.
+Descriptor churn/permission/exit failure paths are fail-closed, not proofs of
+continuous ownership. The new Linux utility is not yet coupled to ordinary NTP
+readiness/registration. That integration, exclusivity/attribution, semantic
+readback and production/durable ownership remain open. No per-plugin dangd code
+or public plugin ABI extension.
