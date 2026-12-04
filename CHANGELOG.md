@@ -9,6 +9,18 @@ All notable changes to the external dangd plugin collection are recorded here.
 
 ### Changed
 
+- Added shared retained Linux cgroup-v2 directory identity: pin genuine kernel
+  root/leaf and reader cgroup namespace handles, walk canonical components without
+  symlinks, and refuse missing/recreated paths or reader namespace drift. The NTP
+  process token brackets membership inspection with this guard; no production
+  cgroup/controller writes, process migration or helper commands. All 69 local
+  groups and 34 selected groups per Linux/FreeBSD pass. Linux's explicit root
+  cgroup suite passes 10 cases without skips, including empty-cgroup recreation
+  and child-only cgroup namespace change; FreeBSD/macOS pass eight parser/refusal
+  cases. Three Linux live NTP modes retain replacement/readiness/recovery checks
+  and cleanup. Atomic initial association, continuous migration/outsider fencing
+  and endpoint authority remain open; no dangd runtime or ABI change.
+
 - Added an owning shared process-identity token contract and retained Linux
   chronyd pidfd/proc-directory/trusted-executable handles across the verified
   active period, including readiness and final observation. Revalidate the same

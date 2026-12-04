@@ -85,8 +85,10 @@ std::unique_ptr<TimeService> CreateVerifiedChronyTimeService(std::unique_ptr<Tim
  * Initial manager-to-process association and inspector namespace provenance
  * must be established independently;
  * namespace equality does not prove the initial host context. Manager/reader
- * cgroup views must be compatible; path equality is not retained kernel cgroup
- * identity or protection against migration/recreation. Mount/network namespace,
+ * cgroup views must initially be compatible. The native token pins the genuine
+ * cgroup-v2 root/leaf and reader namespace, refusing path recreation or namespace
+ * drift; it does not establish atomic manager association or prevent migration.
+ * Mount/network namespace,
  * NTP readiness and state readback are not attested. Callers retain recovery
  * and explicit shutdown obligations.
  */

@@ -1254,3 +1254,47 @@ re-exec/credential/namespace changes, retained kernel cgroup identity, migration
 recreation fencing, endpoint attribution/exclusivity, semantic readback, ordinary
 owner registration/unload and durable recovery remain open. No new dangd runtime
 feature, plugin-specific core behavior, public ABI extension or helper command.
+
+## Retained cgroup directory and reader view (2026-12-03)
+
+Added a shared owning cgroup identity over genuine cgroup-v2 filesystem root/leaf
+and reader cgroup namespace descriptors. Native verification checks filesystem
+type, namespace kind and open-object device/inode identity, walking each canonical
+component without following symlinks. It reopens the current root/leaf only to
+compare with retained references, never replaces the baseline. The NTP process
+token owns this guard and verifies it before/after process membership inspection.
+The [cgroup namespace documentation](https://www.man7.org/linux/man-pages/man7/cgroup_namespaces.7.html)
+explains why the reader's view is part of snapshot provenance; matching that
+captured view still does not prove its initial compatibility with the manager.
+
+Final local rebuild/CTest passes **69/69 groups**. Both existing scratch trees
+pass **34/34 selected native groups**, with reports retained at
+`build/ntp-cgroup-identity-results.xml`. The explicit Linux root cgroup suite
+passes **10/10 without skips**: six record-grammar cases, invalid capture policy,
+valid retained object/destructor nonmutation, missing/recreated same-path refusal
+without baseline replacement, and child-only cgroup namespace drift refusal with
+the parent view still valid. The namespace child is reaped. FreeBSD/macOS pass
+**8/8** parser/invalid-policy/unsupported-factory cases, not Linux kernel behavior.
+Unprivileged Linux CTest deliberately skips the three root-only empty-cgroup
+fixtures; the separate root run supplies their actual evidence.
+
+Only unique empty cgroups beneath the lab guest's cgroup-v2 root were created
+and removed; no process was migrated and no controller limits/subtree settings
+were written. Fixture destruction removes only its exact empty leaf/root, never
+recursively deletes or operates on an existing service cgroup. Final root listing
+contains no fixture-prefix directories. Root/mount replacement and real process
+migration races were not exercised; do not infer that evidence from these cases.
+
+All three explicit Linux NTP fence modes pass again with the new guard, including
+real clock-denied chronyd, exact credential/cgroup checks, post-reply process
+replacement refusal, explicit fresh capture/recovery and private-loopback NTP
+readiness. Confirmed no remaining test daemon/unit/alias/mask; removed the staged
+executable/directory. Normal timesyncd remains active/running/enabled and chrony
+inactive. No clocks, ordinary service configuration, LAN/management interface or
+Proxmox settings were changed.
+
+This closes cgroup directory-object continuity and reader-view drift detection
+after capture, not atomic initial manager/process/cgroup association, migration
+between observations, privileged outsider exclusion, endpoint authority, semantic
+readback, normal owner registration/unload or durable recovery. No provider-
+specific dangd behavior or public plugin ABI extension.

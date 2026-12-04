@@ -182,6 +182,15 @@ after a valid reply refuses acknowledgement/further probing until explicit stop
 and fresh start. Eighteen verifier cases pass per OS with 69 local/34 selected
 native groups; ordinary services/clocks/networks are unchanged. Retained cgroup/
 endpoint authority, initial association and continuous execution fencing stay open.
+Retained-cgroup follow-up opens genuine cgroup-v2 directory and reader namespace
+handles, then rechecks device/inode/kind identity around membership inspection.
+It performs no production cgroup write, migration, controller change or command
+invocation. Explicit Linux root tests alone create/delete unique empty cgroups
+and unshare only a child's cgroup namespace; all ten cases pass without skips.
+Default unprivileged CTest skips those three root-only cases. FreeBSD/macOS pass
+eight parser/refusal cases; 69 local/34 per-native-OS groups and all three Linux
+live fixture modes pass. Initial association, continuous migration fencing and
+endpoint attribution/exclusivity remain independent requirements.
 
 - `example`: no operating-system mutation and no process creation.
 - `kea`: no process creation. Configuration, status, leases, hosts,

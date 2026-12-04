@@ -363,6 +363,31 @@ credential/namespace changes, retained kernel cgroup identity, endpoint attribut
 exclusivity, ordinary registration or durable recovery. No numeric-PID signaling,
 new dangd feature, plugin-specific core behavior or public ABI change is used.
 
+### Retained cgroup directory identity (2026-12-03)
+
+The common `PinLinuxUnifiedCgroup` helper now retains genuine cgroup-v2 root and
+leaf directory descriptors and the inspecting thread's cgroup namespace handle.
+It validates filesystem type, walks canonical path components with O_NOFOLLOW,
+and rechecks open-object device/inode identity. Missing paths, same-path directory
+recreation, filesystem-root replacement and reader cgroup namespace drift refuse;
+there is no implicit recapture or repair. Destruction closes descriptors only.
+
+The native chronyd process token owns this guard for the same active period as
+its pidfd and brackets membership inspection with verification. This adds kernel
+object continuity to the earlier path snapshot. It does not prove the initial
+manager-to-process/cgroup association or initial manager/reader view mapping,
+prevent a process from migrating between observations, fence privileged actors,
+or attribute/exclusively reserve NTP endpoints. Those gates remain open.
+
+Linux's explicit root cgroup suite passes ten cases without skips, including
+recreation of a uniquely owned empty cgroup and cgroup namespace change only in
+a disposable child. No process is moved and no controller setting is changed.
+The three root-only cases skip in unprivileged CTest; FreeBSD/macOS run eight
+portable parser/invalid-policy/unsupported-path cases. All 69 local groups,
+34 selected groups per Linux/FreeBSD and three Linux clock-denied live modes
+pass. Empty cgroups, test daemons/units/masks and staged executables are cleaned.
+Ordinary services, clocks, management networking and dangd runtime/ABI are unchanged.
+
 ## Retained activation authority
 
 `AuthorityTimeService` owns a lifecycle/readiness composition and a read-only

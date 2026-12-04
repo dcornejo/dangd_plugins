@@ -22,19 +22,23 @@ namespace dang::ntp {
  * changes. Caller must establish that the inspector itself has the intended
  * host namespace context and a compatible manager/reader cgroup namespace view.
  * Cgroup v1/hybrid and delegated descendant membership are unsupported. Cgroup
- * path equality is not a pinned identity or migration/recreation fence;
- * network/mount membership and exclusive ownership are not attested.
+ * directory identity is pinned and rechecked during this call, but references
+ * are released on return. Continuous migration fencing, network/mount membership
+ * and exclusive ownership are not attested.
  */
 bool ValidateChronyProcess(std::uint32_t pid, const std::string& executable,
                            const std::vector<std::string>& arguments,
                            const native::ProcessCredentialPolicy&,
                            const std::string& expected_cgroup, std::string* error);
-/** Inspect once and retain pidfd, proc directory and trusted executable inode.
+/** Inspect once and retain pidfd, proc directory, trusted executable inode and
+ * genuine cgroup-v2 root/leaf plus reader cgroup namespace references.
  * Later Verify calls recheck the same process and frozen policy, not a fresh PID
  * lookup. The executable pathname must still name the retained inode. Failures
  * never release/adopt/restart implicitly; destruction closes descriptors only.
- * Namespace/cgroup/credential contents remain revalidated snapshots, not pinned
- * endpoint/cgroup identity or protection against changes after inspection.
+ * Missing/recreated cgroup paths and reader namespace drift refuse. Initial
+ * manager/view association remains trusted caller policy. Membership and
+ * credential/user/PID-namespace contents are revalidated snapshots, not endpoint
+ * authority or continuous protection against changes after inspection.
  */
 std::unique_ptr<native::ProcessIdentity> PinChronyProcess(std::uint32_t pid,
     const std::string& executable, const std::vector<std::string>& arguments,

@@ -11,7 +11,9 @@
 #include <unistd.h>
 
 #include <cerrno>
+#include <utility>
 
+#include "plugins/common/cgroup_identity.h"
 #include "plugins/common/process_cgroup.h"
 #include "plugins/common/process_namespaces.h"
 namespace dang::ntp {
@@ -47,7 +49,8 @@ class Identity final : public native::ProcessIdentity {
   Identity(std::uint32_t pid, const std::string& executable,
            const std::vector<std::string>& arguments,
            const native::ProcessCredentialPolicy& credentials,
-           const std::string& cgroup)
+           const std::string& cgroup,
+           std::unique_ptr<native::CgroupIdentity> cgroup_identity)
       : pid_(pid),
         executable_(executable),
         arguments_(arguments),
@@ -56,14 +59,15 @@ class Identity final : public native::ProcessIdentity {
         process_{static_cast<int>(syscall(SYS_pidfd_open, pid, 0))},
         directory_{open(("/proc/" + std::to_string(pid)).c_str(),
                         O_RDONLY | O_DIRECTORY | O_CLOEXEC | O_NOFOLLOW)},
-        expected_{open(executable.c_str(), O_RDONLY | O_CLOEXEC | O_NOFOLLOW)} {
-  }
+        expected_{open(executable.c_str(), O_RDONLY | O_CLOEXEC | O_NOFOLLOW)},
+        cgroup_identity_(std::move(cgroup_identity)) {}
   bool Verify(std::uint32_t pid, const std::string& cgroup,
               std::string* error) override {
     if (error) error->clear();
     if (pid != pid_ || cgroup != cgroup_)
       return Fail("retained chrony process metadata changed", error);
     if (!Alive(error)) return false;
+    if (!cgroup_identity_->Verify(error)) return false;
     // The procfs exe link is intentionally followed, unlike configured paths.
     Fd actual{openat(directory_.fd, "exe", O_RDONLY | O_CLOEXEC)};
     Fd named{open(executable_.c_str(), O_RDONLY | O_CLOEXEC | O_NOFOLLOW)};
@@ -103,7 +107,7 @@ class Identity final : public native::ProcessIdentity {
       return Fail("cannot read process cgroup snapshot", error);
     if (!native::ValidateLinuxUnifiedCgroup(membership, cgroup_, error))
       return false;
-    return Alive(error);
+    return cgroup_identity_->Verify(error) && Alive(error);
   }
   bool Exited(bool* exited, std::string* error) override {
     if (error) error->clear();
@@ -137,6 +141,7 @@ class Identity final : public native::ProcessIdentity {
   const native::ProcessCredentialPolicy credentials_;
   const std::string cgroup_;
   Fd process_, directory_, expected_;
+  std::unique_ptr<native::CgroupIdentity> cgroup_identity_;
 };
 }  // namespace
 std::unique_ptr<native::ProcessIdentity> PinChronyProcess(
@@ -153,8 +158,11 @@ std::unique_ptr<native::ProcessIdentity> PinChronyProcess(
     Fail("chrony service has no live main process", error);
     return nullptr;
   }
-  auto identity = std::make_unique<Identity>(pid, executable, arguments,
-                                             credentials, expected_cgroup);
+  auto cgroup_identity = native::PinLinuxUnifiedCgroup(expected_cgroup, error);
+  if (!cgroup_identity) return nullptr;
+  auto identity =
+      std::make_unique<Identity>(pid, executable, arguments, credentials,
+                                 expected_cgroup, std::move(cgroup_identity));
   if (!identity->Verify(pid, expected_cgroup, error)) return nullptr;
   return identity;
 }

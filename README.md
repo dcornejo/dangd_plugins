@@ -240,7 +240,9 @@ only with one another. Packaging does not weaken dangd's duplicate-owner check.
   clock-denied live credential/readiness checks. The verified/readiness factories
   now retain one process-instance token across the active period, refusing
   replacement during probes and requiring original-process exit before release
-  after inactivity. This is not full endpoint/process authority or production
+  after inactivity. Its cgroup directory/root and reader cgroup namespace are
+  also pinned; same-path recreation or reader namespace drift refuses. This is
+  not full endpoint/process authority or production
   readiness; bootstrap association and mutable execution metadata remain separate.
 
 - `ntp` has a pinned, schema-validated RFC 9249
